@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/recovery_changeset.schema.json",
+  "title": "Stage 16F-pre recovery changeset input",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["change_type", "reason", "changes"],
+  "properties": {
+    "change_type": {
+      "type": "string",
+      "enum": [
+        "KEEP_CURRENT",
+        "REPLACE_RELATION",
+        "SPLIT_RELATION",
+        "MERGE_RELATIONS",
+        "SHIFT_ALIGNMENT",
+        "MARK_UNRESOLVED"
+      ]
+    },
+    "reason": {"type": "string", "minLength": 1},
+    "scan_id": {"type": ["string", "null"]},
+    "window_id": {"type": ["string", "null"]},
+    "recovery_search_task_id": {"type": ["string", "null"]},
+    "suggestion_id": {"type": ["string", "null"]},
+    "expected_snapshot_id": {"type": ["string", "null"]},
+    "expected_overlay_version": {"type": ["integer", "null"], "minimum": 0},
+    "chapter_id": {"type": ["string", "null"]},
+    "is_test_fixture": {"type": "boolean"},
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/change"}
+    }
+  },
+  "$defs": {
+    "paragraphIds": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_paragraph_ids", "target_paragraph_ids"],
+      "properties": {
+        "alignment_id": {"type": ["string", "null"]},
+        "source_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "target_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "status": {"type": ["string", "null"]},
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "origin": {"type": ["string", "null"]},
+        "locked": {"type": ["boolean", "null"]},
+        "rationale": {"type": ["string", "null"]}
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "before_relations",
+        "after_relations",
+        "affected_source_paragraph_ids",
+        "affected_target_paragraph_ids",
+        "preserved_relations",
+        "reason"
+      ],
+      "properties": {
+        "change_type": {
+          "type": ["string", "null"],
+          "enum": [
+            "KEEP_CURRENT",
+            "REPLACE_RELATION",
+            "SPLIT_RELATION",
+            "MERGE_RELATIONS",
+            "SHIFT_ALIGNMENT",
+            "MARK_UNRESOLVED",
+            null
+          ]
+        },
+        "before_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "after_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "affected_source_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "affected_target_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "preserved_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "reason": {"type": "string", "minLength": 1},
+        "originating_suggestion_id": {"type": ["string", "null"]},
+        "originating_change_id": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/semantic_block.schema.json",
+  "title": "v2 semantic block set",
+  "type": "object",
+  "required": [
+    "schema_version", "block_schema_version", "book_id", "chapter_id",
+    "source_chapter_ids", "target_chapter_ids", "body_eligible",
+    "excluded_reason", "source_block_count", "target_block_count",
+    "source_blocks", "target_blocks", "warnings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string"},
+    "block_schema_version": {"type": "string"},
+    "book_id": {"type": "string"},
+    "chapter_id": {"type": "string"},
+    "source_chapter_ids": {"type": "array", "items": {"type": "string"}},
+    "target_chapter_ids": {"type": "array", "items": {"type": "string"}},
+    "body_eligible": {"type": "boolean"},
+    "excluded_reason": {"type": ["string", "null"]},
+    "source_block_count": {"type": "integer", "minimum": 0},
+    "target_block_count": {"type": "integer", "minimum": 0},
+    "source_blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+    "target_blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "block": {
+      "type": "object",
+      "required": [
+        "schema_version", "block_id", "book_id", "chapter_id", "side",
+        "language", "region", "block_ordinal", "ordered_paragraph_ids",
+        "node_types", "raw_text", "normalized_text", "source_start",
+        "source_end", "char_count", "word_equivalents", "token_estimate",
+        "original_epub_locations", "content_structure", "boundary_metadata",
+        "excluded_from_body", "structural_review", "warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"type": "string"},
+        "block_id": {"type": "string", "pattern": "^[ST]_CH[0-9]{3,}_B[0-9]{4,}$"},
+        "book_id": {"type": "string"},
+        "chapter_id": {"type": "string"},
+        "side": {"enum": ["source", "target"]},
+        "language": {"type": "string"},
+        "region": {
+          "enum": [
+            "FRONT_MATTER", "BODY_TEXT", "FOOTNOTE", "ENDNOTE", "TABLE",
+            "LIST", "POETRY", "BLOCKQUOTE", "IMAGE_CAPTION", "APPENDIX",
+            "BACK_MATTER", "UNCLASSIFIED_CONTENT", "DECORATIVE", "HEADER_FOOTER"
+          ]
+        },
+        "block_ordinal": {"type": "integer", "minimum": 1},
+        "ordered_paragraph_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "node_types": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "raw_text": {"type": "string"},
+        "normalized_text": {"type": "string"},
+        "source_start": {
+          "type": "object",
+          "required": ["paragraph_ordinal", "char_offset"],
+          "properties": {
+            "paragraph_ordinal": {"type": "integer", "minimum": 0},
+            "char_offset": {"type": "integer", "minimum": 0}
+          }
+        },
+        "source_end": {
+          "type": "object",
+          "required": ["paragraph_ordinal", "char_offset"],
+          "properties": {
+            "paragraph_ordinal": {"type": "integer", "minimum": 0},
+            "char_offset": {"type": "integer", "minimum": 0}
+          }
+        },
+        "char_count": {"type": "integer", "minimum": 0},
+        "word_equivalents": {"type": "integer", "minimum": 0},
+        "token_estimate": {"type": "integer", "minimum": 0},
+        "original_epub_locations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["paragraph_id", "epub_path", "spine_index", "dom_xpath", "text_sha256", "text_mode"],
+            "properties": {
+              "paragraph_id": {"type": "string"},
+              "epub_path": {"type": "string"},
+              "spine_index": {"type": "integer", "minimum": 0},
+              "dom_xpath": {"type": "string"},
+              "text_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "text_mode": {"type": "string"}
+            }
+          }
+        },
+        "content_structure": {"type": "object"},
+        "boundary_metadata": {
+          "type": "object",
+          "required": [
+            "owned", "previous_block_id", "next_block_id",
+            "context_before_paragraph_ids", "context_after_paragraph_ids",
+            "cut_reason", "cut_confidence", "overlap_is_context_only"
+          ],
+          "properties": {
+            "owned": {"type": "boolean"},
+            "previous_block_id": {"type": ["string", "null"]},
+            "next_block_id": {"type": ["string", "null"]},
+            "context_before_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+            "context_after_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+            "cut_reason": {"type": "string"},
+            "cut_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "overlap_is_context_only": {"type": "boolean"}
+          }
+        },
+        "excluded_from_body": {"type": "boolean"},
+        "structural_review": {"type": "boolean"},
+        "warnings": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

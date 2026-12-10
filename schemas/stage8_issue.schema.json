@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/stage8_issue.schema.json",
+  "title": "Stage 8 normalized translation issue dataset",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "issues"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "generated_at": {"type": "string", "minLength": 1},
+    "classification_version": {"type": "string"},
+    "human_verification": {"type": "string"},
+    "issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}}
+  },
+  "$defs": {
+    "locator": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "paragraph_id": {"type": "string"},
+        "epub_path": {"type": "string"},
+        "spine_index": {"type": "integer"},
+        "dom_xpath": {"type": "string"},
+        "text_sha256": {"type": "string"},
+        "text_mode": {"type": "string"}
+      }
+    },
+    "contextParagraph": {
+      "type": "object",
+      "required": ["paragraph_id", "text", "offset"],
+      "additionalProperties": false,
+      "properties": {
+        "paragraph_id": {"type": "string"},
+        "text": {"type": "string"},
+        "offset": {"type": "integer"},
+        "side": {"type": "string"},
+        "block_id": {"type": "string"},
+        "region": {"type": "string"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "evidence_id",
+        "issue_id",
+        "side",
+        "status",
+        "paragraph_id",
+        "text",
+        "quote",
+        "locator"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {"type": "string"},
+        "issue_id": {"type": "string"},
+        "side": {"enum": ["source", "target"]},
+        "status": {"enum": ["PRESENT", "ABSENT"]},
+        "paragraph_id": {"type": ["string", "null"]},
+        "block_id": {"type": ["string", "null"]},
+        "region": {"type": ["string", "null"]},
+        "text": {"type": "string"},
+        "quote": {"type": ["string", "null"]},
+        "locator": {"$ref": "#/$defs/locator"},
+        "checked_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "checked_target_paragraphs": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "issue_id", "task_id", "chapter_id", "source_chapter_id", "target_chapter_id",
+        "original_category", "original_subtype", "normalized_category", "normalized_subtype",
+        "mapping_basis", "mapping_confidence", "classification_version",
+        "severity", "confidence", "description", "semantic_difference", "explanation",
+        "reference_revision", "suggested_revision",
+        "source_evidence", "target_evidence", "context_evidence", "alignment_refs",
+        "intent_assessment", "tags",
+        "ai_verification_status", "ai_verification",
+        "human_verification_status", "human_verdict", "human_severity",
+        "human_correction_verdict", "human_verification_note",
+        "completeness_flags", "text_intervention_candidate",
+        "text_intervention_evidence_level", "text_intervention_caveat",
+        "related_issue_ids", "pattern_ids", "terminology_refs", "location",
+        "checked_target_paragraphs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "issue_id": {"type": "string", "minLength": 1},
+        "task_id": {"type": "string"},
+        "chapter_id": {"type": "string"},
+        "source_chapter_id": {"type": "string"},
+        "target_chapter_id": {"type": "string"},
+        "original_category": {"type": "string"},
+        "original_subtype": {"type": "string"},
+        "normalized_category": {
+          "enum": [
+            "SEMANTIC_ACCURACY", "CONTENT_COMPLETENESS", "LANGUAGE_EXPRESSION",
+            "LITERARY_STYLE", "TERMINOLOGY_CONSISTENCY", "CULTURAL_CONTEXT",
+            "TEXT_INTERVENTION", "OTHER"
+          ]
+        },
+        "normalized_subtype": {"type": "string", "minLength": 1},
+        "mapping_basis": {"type": "string"},
+        "mapping_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "classification_version": {"type": "string"},
+        "severity": {"type": "integer", "minimum": 1, "maximum": 5},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "description": {"type": "string"},
+        "semantic_difference": {"type": "string"},
+        "explanation": {"type": "string"},
+        "reference_revision": {"type": ["string", "null"]},
+        "suggested_revision": {"type": ["string", "null"]},
+        "source_evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "target_evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "context_evidence": {
+          "type": "object",
+          "required": ["source", "target"],
+          "additionalProperties": false,
+          "properties": {
+            "source": {"type": "array", "items": {"$ref": "#/$defs/contextParagraph"}},
+            "target": {"type": "array", "items": {"$ref": "#/$defs/contextParagraph"}}
+          }
+        },
+        "alignment_refs": {"type": "array", "items": {"type": "object"}},
+        "intent_assessment": {"type": "object"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "ai_verification_status": {"type": "string"},
+        "ai_verification": {"type": "object"},
+        "human_verification_status": {"enum": ["NOT_REVIEWED", "HUMAN_REVIEWED"]},
+        "human_verdict": {"type": ["string", "null"]},
+        "human_severity": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+        "human_correction_verdict": {"type": ["string", "null"]},
+        "human_verification_note": {"type": "string"},
+        "completeness_flags": {"type": "array", "items": {"type": "string"}},
+        "text_intervention_candidate": {"type": "boolean"},
+        "text_intervention_evidence_level": {"type": ["string", "null"]},
+        "text_intervention_caveat": {"type": ["string", "null"]},
+        "related_issue_ids": {"type": "array", "items": {"type": "string"}},
+        "pattern_ids": {"type": "array", "items": {"type": "string"}},
+        "terminology_refs": {"type": "array", "items": {"type": "string"}},
+        "location": {"type": "object"},
+        "checked_target_paragraphs": {"type": "array", "items": {"type": "object"}}
+      }
+    }
+  }
+}

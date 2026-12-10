@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/local_recovery_suggestion.schema.json",
+  "title": "Stage 16F-pre local recovery suggestion response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "window_id",
+    "search_task_id",
+    "search_level",
+    "base_snapshot_id",
+    "base_overlay_version",
+    "suggestions"
+  ],
+  "properties": {
+    "window_id": {"type": "string", "minLength": 1},
+    "search_task_id": {"type": "string", "minLength": 1},
+    "search_level": {"type": "string", "enum": ["L1", "L2", "L3"]},
+    "base_snapshot_id": {"type": "string", "minLength": 1},
+    "base_overlay_version": {"type": "integer", "minimum": 0},
+    "suggestions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/suggestion"}
+    }
+  },
+  "$defs": {
+    "paragraphIds": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_paragraph_ids", "target_paragraph_ids"],
+      "properties": {
+        "alignment_id": {"type": ["string", "null"]},
+        "source_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "target_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "status": {"type": ["string", "null"]},
+        "rationale": {"type": ["string", "null"]}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["observation"],
+      "properties": {
+        "observation": {"type": "string", "minLength": 1},
+        "paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "alignment_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "suggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestion_id",
+        "hypothesis_type",
+        "current_relations",
+        "proposed_relations",
+        "affected_source_paragraph_ids",
+        "affected_target_paragraph_ids",
+        "preserved_relations",
+        "unresolved_relations",
+        "evidence",
+        "reasoning",
+        "confidence",
+        "alternative_explanations",
+        "limitations"
+      ],
+      "properties": {
+        "suggestion_id": {"type": "string", "minLength": 1},
+        "hypothesis_type": {
+          "type": "string",
+          "enum": [
+            "KEEP_CURRENT",
+            "REPLACE_RELATION",
+            "SPLIT_RELATION",
+            "MERGE_RELATIONS",
+            "SHIFT_ALIGNMENT",
+            "MARK_UNRESOLVED",
+            "INSUFFICIENT_EVIDENCE"
+          ]
+        },
+        "current_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "proposed_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "affected_source_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "affected_target_paragraph_ids": {"$ref": "#/$defs/paragraphIds"},
+        "preserved_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "unresolved_relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+        "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence"}},
+        "reasoning": {"type": "string", "minLength": 1},
+        "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+        "alternative_explanations": {"type": "array", "items": {"type": "string"}},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/chapter_verification.schema.json",
+  "title": "Deterministic chapter validation report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "book_id",
+    "chapter_id",
+    "validated_at",
+    "overall_status",
+    "checks",
+    "coverage",
+    "issue_summary"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "book_id": {
+      "type": "string"
+    },
+    "chapter_id": {
+      "type": "string",
+      "pattern": "^CH[0-9]{3,}$"
+    },
+    "validated_at": {
+      "type": "string"
+    },
+    "overall_status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "PARTIAL"
+      ]
+    },
+    "checks": {
+      "type": "object"
+    },
+    "coverage": {
+      "type": "object"
+    },
+    "issue_summary": {
+      "type": "object"
+    }
+  }
+}

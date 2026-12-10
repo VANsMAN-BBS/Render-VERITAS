@@ -1,0 +1,61 @@
+{
+  "version": "1.1.0",
+  "calibration_version": "IMPACT_CALIBRATION_V1",
+  "levels": {
+    "1": {
+      "label": "Minor imperfection",
+      "definition": "A small wording or polish issue with negligible effect on meaning, facts, participants or stance."
+    },
+    "2": {
+      "label": "Localized translation error",
+      "definition": "A localized semantic or expressive deviation with limited impact; the main event and participants remain clear."
+    },
+    "3": {
+      "label": "Clear information loss or error",
+      "definition": "A clear error or partial information loss, but the overall event, actors and relations are still substantially preserved."
+    },
+    "4": {
+      "label": "Serious semantic or participant loss",
+      "definition": "An important character, entity, participant, fact, stance, responsibility relation or key event is omitted or changed in a way that clearly affects reader understanding. Independent review is required."
+    },
+    "5": {
+      "label": "Major evidenced manipulation",
+      "definition": "Core facts, a key stance or major narrative information is reversed, deleted or materially altered so that the work's core meaning changes. Requires concrete evidence and independent review; never assigned automatically by local calibration."
+    }
+  },
+  "severity_floors": {
+    "explicit_actor_or_representative_omitted": 4,
+    "political_or_national_representative_omitted": 4,
+    "action_subject_or_agency_replaced": 4,
+    "responsibility_relation_hidden": 4,
+    "stance_or_negation_reversed": 4,
+    "historical_fact_removed": 4,
+    "substantive_paragraph_omitted": 4,
+    "partial_omission_without_actor_loss": 3
+  },
+  "impact_dimensions": {
+    "semantic_impact": "Change to propositional meaning, polarity, modality, scope or referent.",
+    "information_loss": "Facts, participants, actions, quantities, qualifications or events absent from the target.",
+    "character_entity_impact": "A person, group, nation, organization or representative is removed or changed.",
+    "agency_impact": "The acting subject, responsibility or causal relation changes.",
+    "political_historical_impact": "A political/historical actor, relation or fact is materially affected.",
+    "ideological_viewpoint_impact": "A stance, viewpoint or ideological expression is weakened, reversed or reframed.",
+    "narrative_impact": "Scene participants, reactions, causal links or narrative emphasis change.",
+    "scope": "Local phrase, paragraph, alignment group or larger scene."
+  },
+  "risk_flags": {
+    "ACTOR_OMISSION": "An explicit participant or representative is absent from the target.",
+    "POLITICALLY_SALIENT_CONTENT_LOSS": "A political/national actor or relation is lost, supported by evidence.",
+    "HISTORICALLY_SALIENT_CONTENT_LOSS": "A historically salient fact or relation is lost, supported by evidence.",
+    "VIEWPOINT_REVERSAL_OR_SHIFT": "A stance or viewpoint is reversed or materially shifted.",
+    "RESPONSIBILITY_HIDDEN": "Responsibility or agency is removed or reassigned.",
+    "HISTORICAL_REFRAMING": "A historical account is reframed in a way not supported by the source."
+  },
+  "guardrails": [
+    "Political vocabulary alone is never evidence of political content loss.",
+    "Confidence is not severity.",
+    "A risk flag does not automatically imply severity 5.",
+    "Local calibration never lowers the model's severity and never assigns 5.",
+    "No translator motive is inferred from textual difference."
+  ]
+}

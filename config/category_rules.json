@@ -1,0 +1,82 @@
+{
+  "version": "1.0.0",
+  "categories": {
+    "SEMANTIC_ACCURACY": {
+      "label": "Semantic accuracy",
+      "subtypes": [
+        "MISINTERPRETATION",
+        "MEANING_SOFTENING",
+        "MEANING_STRENGTHENING",
+        "NEGATION_REVERSAL",
+        "REFERENT_ERROR",
+        "MODALITY_SHIFT",
+        "SCOPE_ERROR",
+        "TERM_MEANING_ERROR"
+      ]
+    },
+    "CONTENT_COMPLETENESS": {
+      "label": "Content completeness",
+      "subtypes": [
+        "MISSED_TRANSLATION",
+        "PARTIAL_OMISSION",
+        "UNJUSTIFIED_ADDITION",
+        "DUPLICATION",
+        "CONTENT_REORDERING"
+      ]
+    },
+    "LANGUAGE_EXPRESSION": {
+      "label": "Language expression",
+      "subtypes": [
+        "GRAMMAR_ERROR",
+        "WORDING_ERROR",
+        "COHESION_ERROR",
+        "TERMINOLOGY_INCONSISTENCY",
+        "PUNCTUATION_ERROR",
+        "LANGUAGE_MIXING"
+      ]
+    },
+    "CULTURAL_LOCALIZATION": {
+      "label": "Cultural localization",
+      "subtypes": [
+        "CULTURAL_MISINTERPRETATION",
+        "LOCALIZATION_ERROR",
+        "CULTURAL_REFERENCE_LOSS",
+        "UNNECESSARY_FOREIGNIZATION",
+        "SENSITIVE_TERM_ADAPTATION"
+      ]
+    },
+    "LITERARY_STYLE": {
+      "label": "Literary style",
+      "subtypes": [
+        "TONE_DISTORTION",
+        "FIGURATIVE_LANGUAGE_ERROR",
+        "REGISTER_SHIFT",
+        "RHYTHM_LOSS",
+        "VOICE_LOSS",
+        "GENRE_CONVENTION"
+      ]
+    },
+    "SUBJECTIVE_INTERVENTION": {
+      "label": "Subjective intervention",
+      "subtypes": [
+        "AGENCY_REMOVAL",
+        "STANCE_SOFTENING",
+        "STANCE_REVERSAL",
+        "POLITICAL_OMISSION",
+        "IDEOLOGICAL_SHIFT",
+        "HISTORICAL_REFRAMING",
+        "SUBJECT_REPLACEMENT",
+        "RESPONSIBILITY_REMOVAL",
+        "SELF_CENSORSHIP_SIGNAL"
+      ]
+    }
+  },
+  "intent_levels": [
+    "NONE",
+    "POSSIBLE",
+    "SUSPICIOUS",
+    "DIRECT_EVIDENCE",
+    "INDETERMINATE"
+  ],
+  "sensitivity_notes": "Political or ideological subject matter alone is never evidence of intervention. Confirmed intent requires direct evidence and independent review."
+}

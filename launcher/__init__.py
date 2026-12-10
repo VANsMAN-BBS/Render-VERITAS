@@ -1,0 +1,1 @@
+"""Lightweight local product launcher."""

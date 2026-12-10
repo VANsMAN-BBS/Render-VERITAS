@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/verification.schema.json",
+  "title": "Independent review result for a severity 4-5 issue",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "review_id",
+    "chapter_id",
+    "issue_id",
+    "original_severity",
+    "verdict",
+    "confirmed_severity",
+    "rationale",
+    "reviewer",
+    "reviewed_at",
+    "notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "review_id": {
+      "type": "string",
+      "pattern": "^REV_ISS_[A-Za-z0-9][A-Za-z0-9_.:-]{1,120}$"
+    },
+    "chapter_id": {
+      "type": "string",
+      "pattern": "^CH[0-9]{3,}$"
+    },
+    "issue_id": {
+      "type": "string",
+      "pattern": "^ISS_[A-Za-z0-9][A-Za-z0-9_.:-]{1,120}$"
+    },
+    "original_severity": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 5
+    },
+    "verdict": {
+      "enum": [
+        "CONFIRMED",
+        "CONFIRMED_DOWNGRADED",
+        "CONFIRMED_UPGRADED",
+        "PARTIALLY_CONFIRMED",
+        "REJECTED",
+        "NEEDS_HUMAN_REVIEW"
+      ]
+    },
+    "confirmed_severity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewer": {
+      "type": "object",
+      "required": [
+        "name",
+        "run_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "reviewed_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

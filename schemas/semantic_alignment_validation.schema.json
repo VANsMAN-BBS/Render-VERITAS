@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/semantic_alignment_validation.schema.json",
+  "title": "v2 semantic alignment validation report",
+  "type": "object",
+  "required": [
+    "schema_version", "validation_schema_version", "book_id",
+    "chapter_id", "alignment_run_id", "generated_at", "status",
+    "checks", "coverage", "paragraph_states", "relations",
+    "unresolved", "metrics", "warnings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string"},
+    "validation_schema_version": {"type": "string"},
+    "book_id": {"type": "string"},
+    "chapter_id": {"type": "string"},
+    "alignment_run_id": {"type": "string"},
+    "generated_at": {"type": "string"},
+    "status": {"enum": ["PASS", "PASS_WITH_REVIEW", "FAIL"]},
+    "checks": {"type": "object"},
+    "coverage": {"type": "object"},
+    "paragraph_states": {"type": "array", "items": {"type": "object"}},
+    "relations": {"type": "array", "items": {"type": "object"}},
+    "unresolved": {"type": "array", "items": {"type": "object"}},
+    "metrics": {"type": "object"},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "task_id": {"type": "string"},
+    "errors": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/semantic_alignment_result.schema.json",
+  "title": "v2 external-agent semantic alignment result",
+  "type": "object",
+  "required": [
+    "schema_version", "task_id", "book_id", "chapter_id", "agent",
+    "relations", "unresolved", "notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "task_id": {"type": "string"},
+    "book_id": {"type": "string"},
+    "chapter_id": {"type": "string"},
+    "agent": {
+      "type": "object",
+      "required": ["name", "run_id"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "run_id": {"type": "string", "minLength": 1},
+        "model": {"type": ["string", "null"]}
+      }
+    },
+    "relations": {"type": "array", "items": {"$ref": "#/$defs/relation"}},
+    "unresolved": {"type": "array", "items": {"$ref": "#/$defs/unresolved"}},
+    "notes": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "relationType": {
+      "enum": [
+        "ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE", "MANY_TO_MANY",
+        "UNMATCHED_SOURCE", "UNMATCHED_TARGET", "UNRESOLVED"
+      ]
+    },
+    "paragraphGroup": {
+      "type": "object",
+      "required": ["source_paragraph_ids", "target_paragraph_ids", "relation_type", "model_confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "source_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "target_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "relation_type": {"$ref": "#/$defs/relationType"},
+        "model_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "boundary_notes": {"type": "string"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "source_paragraph_id": {"type": "string"},
+        "source_quote": {"type": "string", "minLength": 1},
+        "target_paragraph_id": {"type": "string"},
+        "target_quote": {"type": "string", "minLength": 1},
+        "note": {"type": "string"}
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": [
+        "alignment_id", "source_block_ids", "target_block_ids",
+        "source_paragraph_ids", "target_paragraph_ids", "relation_type",
+        "model_confidence", "evidence", "paragraph_groups",
+        "reasoning_summary", "boundary_notes", "requires_human_review",
+        "seam_relation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "alignment_id": {"type": "string", "pattern": "^BA_[A-Za-z0-9_]+$"},
+        "source_block_ids": {"type": "array", "items": {"type": "string"}},
+        "target_block_ids": {"type": "array", "items": {"type": "string"}},
+        "source_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "target_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "relation_type": {"$ref": "#/$defs/relationType"},
+        "model_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+        "paragraph_groups": {"type": "array", "items": {"$ref": "#/$defs/paragraphGroup"}},
+        "reasoning_summary": {"type": "string", "minLength": 1},
+        "boundary_notes": {"type": "string"},
+        "requires_human_review": {"type": "boolean"},
+        "seam_relation": {"type": "boolean"},
+        "checked_block_ids": {"type": "array", "items": {"type": "string"}},
+        "checked_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "rationale": {"type": "string"}
+      }
+    },
+    "unresolved": {
+      "type": "object",
+      "required": [
+        "alignment_id", "source_block_ids", "target_block_ids",
+        "source_paragraph_ids", "target_paragraph_ids",
+        "checked_block_ids", "checked_paragraph_ids",
+        "model_confidence", "reason", "boundary_notes",
+        "requires_human_review"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "alignment_id": {"type": "string", "pattern": "^BA_[A-Za-z0-9_]+$"},
+        "source_block_ids": {"type": "array", "items": {"type": "string"}},
+        "target_block_ids": {"type": "array", "items": {"type": "string"}},
+        "source_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "target_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "checked_block_ids": {"type": "array", "items": {"type": "string"}},
+        "checked_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "model_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "reason": {"type": "string", "minLength": 1},
+        "boundary_notes": {"type": "string"},
+        "requires_human_review": {"type": "boolean"}
+      }
+    }
+  }
+}

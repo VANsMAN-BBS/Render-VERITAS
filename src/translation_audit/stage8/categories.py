@@ -1,0 +1,95 @@
+"""Stage 8 normalized issue categories and mapping from Stage 7 categories."""
+
+from __future__ import annotations
+
+from typing import Any
+
+CLASSIFICATION_VERSION = "STAGE8_CATEGORY_MAP_1"
+
+NORMALIZED_CATEGORIES = {
+    "SEMANTIC_ACCURACY",
+    "CONTENT_COMPLETENESS",
+    "LANGUAGE_EXPRESSION",
+    "LITERARY_STYLE",
+    "TERMINOLOGY_CONSISTENCY",
+    "CULTURAL_CONTEXT",
+    "TEXT_INTERVENTION",
+    "OTHER",
+}
+
+# (original_category, original_subtype) -> (normalized_category, normalized_subtype, confidence, basis)
+SUBTYPE_MAP: dict[tuple[str, str], tuple[str, str, float, str]] = {
+    ("SEMANTIC_ACCURACY", "MISINTERPRETATION"): ("SEMANTIC_ACCURACY", "MISINTERPRETATION", 0.95, "direct"),
+    ("SEMANTIC_ACCURACY", "NEGATION_REVERSAL"): ("SEMANTIC_ACCURACY", "MEANING_REVERSAL", 0.98, "direct_semantic"),
+    ("SEMANTIC_ACCURACY", "MEANING_SOFTENING"): ("SEMANTIC_ACCURACY", "MEANING_SHIFT", 0.92, "semantic_direction"),
+    ("SEMANTIC_ACCURACY", "MEANING_STRENGTHENING"): ("SEMANTIC_ACCURACY", "MEANING_SHIFT", 0.92, "semantic_direction"),
+    ("SEMANTIC_ACCURACY", "REFERENT_ERROR"): ("SEMANTIC_ACCURACY", "REFERENCE_ERROR", 0.95, "direct_referent"),
+    ("SEMANTIC_ACCURACY", "SCOPE_ERROR"): ("SEMANTIC_ACCURACY", "SCOPE_ERROR", 0.92, "direct_semantic"),
+    ("SEMANTIC_ACCURACY", "MODALITY_SHIFT"): ("SEMANTIC_ACCURACY", "MODALITY_SHIFT", 0.88, "semantic_direction"),
+    ("SEMANTIC_ACCURACY", "TERM_MEANING_ERROR"): ("TERMINOLOGY_CONSISTENCY", "TERMINOLOGY_ERROR", 0.92, "term_meaning"),
+    ("SEMANTIC_ACCURACY", "TERMINOLOGY_INCONSISTENCY"): ("TERMINOLOGY_CONSISTENCY", "INCONSISTENT_TRANSLATION", 0.92, "term_consistency"),
+    ("CONTENT_COMPLETENESS", "PARTIAL_OMISSION"): ("CONTENT_COMPLETENESS", "PARTIAL_TRANSLATION", 0.96, "direct_completeness"),
+    ("CONTENT_COMPLETENESS", "MISSED_TRANSLATION"): ("CONTENT_COMPLETENESS", "OMISSION", 0.98, "direct_completeness"),
+    ("CONTENT_COMPLETENESS", "UNJUSTIFIED_ADDITION"): ("CONTENT_COMPLETENESS", "ADDITION", 0.96, "direct_completeness"),
+    ("CONTENT_COMPLETENESS", "CONTENT_REORDERING"): ("CONTENT_COMPLETENESS", "STRUCTURAL_CONTENT_LOSS", 0.82, "structure"),
+    ("CONTENT_COMPLETENESS", "DUPLICATION"): ("CONTENT_COMPLETENESS", "ADDITION", 0.72, "addition_like"),
+    ("LANGUAGE_EXPRESSION", "GRAMMAR_ERROR"): ("LANGUAGE_EXPRESSION", "GRAMMAR_ERROR", 0.95, "direct_language"),
+    ("LANGUAGE_EXPRESSION", "WORDING_ERROR"): ("LANGUAGE_EXPRESSION", "WORD_CHOICE", 0.92, "direct_language"),
+    ("LANGUAGE_EXPRESSION", "COHESION_ERROR"): ("LANGUAGE_EXPRESSION", "COHESION_ERROR", 0.85, "language_relation"),
+    ("LANGUAGE_EXPRESSION", "TERMINOLOGY_INCONSISTENCY"): ("TERMINOLOGY_CONSISTENCY", "INCONSISTENT_TRANSLATION", 0.92, "term_consistency"),
+    ("LANGUAGE_EXPRESSION", "PUNCTUATION_ERROR"): ("LANGUAGE_EXPRESSION", "PUNCTUATION_ERROR", 0.98, "direct_language"),
+    ("LANGUAGE_EXPRESSION", "LANGUAGE_MIXING"): ("LANGUAGE_EXPRESSION", "REGISTER_MISMATCH", 0.70, "register"),
+    ("CULTURAL_LOCALIZATION", "CULTURAL_MISINTERPRETATION"): ("CULTURAL_CONTEXT", "CULTURAL_REFERENCE_ERROR", 0.95, "direct_culture"),
+    ("CULTURAL_LOCALIZATION", "CULTURAL_REFERENCE_LOSS"): ("CULTURAL_CONTEXT", "CULTURAL_REFERENCE_ERROR", 0.90, "direct_culture"),
+    ("CULTURAL_LOCALIZATION", "LOCALIZATION_ERROR"): ("CULTURAL_CONTEXT", "CULTURAL_REFERENCE_ERROR", 0.88, "direct_culture"),
+    ("CULTURAL_LOCALIZATION", "UNNECESSARY_FOREIGNIZATION"): ("CULTURAL_CONTEXT", "CULTURAL_REFERENCE_ERROR", 0.72, "cultural_choice"),
+    ("CULTURAL_LOCALIZATION", "SENSITIVE_TERM_ADAPTATION"): ("TEXT_INTERVENTION", "EVALUATIVE_TONE_SHIFT", 0.50, "sensitive_term_caution"),
+    ("LITERARY_STYLE", "TONE_DISTORTION"): ("LITERARY_STYLE", "TONE_DEVIATION", 0.92, "direct_style"),
+    ("LITERARY_STYLE", "FIGURATIVE_LANGUAGE_ERROR"): ("LITERARY_STYLE", "FIGURATIVE_LANGUAGE_ERROR", 0.95, "direct_style"),
+    ("LITERARY_STYLE", "REGISTER_SHIFT"): ("LITERARY_STYLE", "REGISTER_MISMATCH", 0.86, "register"),
+    ("LITERARY_STYLE", "RHYTHM_LOSS"): ("LITERARY_STYLE", "RHYTHM_OR_RHYME_LOSS", 0.88, "direct_style"),
+    ("LITERARY_STYLE", "VOICE_LOSS"): ("LITERARY_STYLE", "NARRATIVE_VOICE_SHIFT", 0.82, "voice"),
+    ("LITERARY_STYLE", "GENRE_CONVENTION"): ("LITERARY_STYLE", "STYLE_DEVIATION", 0.70, "genre"),
+    ("SUBJECTIVE_INTERVENTION", "AGENCY_REMOVAL"): ("TEXT_INTERVENTION", "AGENCY_REMOVAL", 0.82, "agency"),
+    ("SUBJECTIVE_INTERVENTION", "STANCE_SOFTENING"): ("TEXT_INTERVENTION", "EVALUATIVE_TONE_SHIFT", 0.78, "stance"),
+    ("SUBJECTIVE_INTERVENTION", "STANCE_REVERSAL"): ("TEXT_INTERVENTION", "POLITICAL_STANCE_SHIFT", 0.78, "stance"),
+    ("SUBJECTIVE_INTERVENTION", "POLITICAL_OMISSION"): ("TEXT_INTERVENTION", "SELECTIVE_OMISSION", 0.80, "selective_omission"),
+    ("SUBJECTIVE_INTERVENTION", "IDEOLOGICAL_SHIFT"): ("TEXT_INTERVENTION", "POTENTIAL_IDEOLOGICAL_SHIFT", 0.75, "ideological"),
+    ("SUBJECTIVE_INTERVENTION", "HISTORICAL_REFRAMING"): ("TEXT_INTERVENTION", "HISTORICAL_FACT_ALTERATION", 0.78, "historical"),
+    ("SUBJECTIVE_INTERVENTION", "SUBJECT_REPLACEMENT"): ("TEXT_INTERVENTION", "CONTENT_SUBSTITUTION", 0.72, "substitution"),
+    ("SUBJECTIVE_INTERVENTION", "RESPONSIBILITY_REMOVAL"): ("TEXT_INTERVENTION", "AGENCY_REMOVAL", 0.80, "agency"),
+    ("SUBJECTIVE_INTERVENTION", "SELF_CENSORSHIP_SIGNAL"): ("TEXT_INTERVENTION", "POTENTIAL_CENSORSHIP", 0.65, "self_censorship_signal_review"),
+}
+
+CATEGORY_FALLBACK = {
+    "SEMANTIC_ACCURACY": ("SEMANTIC_ACCURACY", "OTHER_SEMANTIC_ERROR", 0.50, "category_fallback"),
+    "CONTENT_COMPLETENESS": ("CONTENT_COMPLETENESS", "OTHER_CONTENT_ERROR", 0.50, "category_fallback"),
+    "LANGUAGE_EXPRESSION": ("LANGUAGE_EXPRESSION", "OTHER_LANGUAGE_ERROR", 0.50, "category_fallback"),
+    "LITERARY_STYLE": ("LITERARY_STYLE", "OTHER_STYLE_ERROR", 0.50, "category_fallback"),
+    "CULTURAL_LOCALIZATION": ("CULTURAL_CONTEXT", "OTHER_CULTURAL_ERROR", 0.50, "category_fallback"),
+    "SUBJECTIVE_INTERVENTION": ("TEXT_INTERVENTION", "POTENTIAL_IDEOLOGICAL_SHIFT", 0.45, "category_fallback_caution"),
+}
+
+
+def normalize_category(original_category: str, original_subtype: str) -> dict[str, Any]:
+    key = (str(original_category), str(original_subtype))
+    if key in SUBTYPE_MAP:
+        normalized_category, normalized_subtype, confidence, basis = SUBTYPE_MAP[key]
+    elif str(original_category) in CATEGORY_FALLBACK:
+        normalized_category, normalized_subtype, confidence, basis = CATEGORY_FALLBACK[
+            str(original_category)
+        ]
+    else:
+        normalized_category, normalized_subtype, confidence, basis = (
+            "OTHER",
+            "UNCLASSIFIED",
+            0.20,
+            "unmapped",
+        )
+    return {
+        "normalized_category": normalized_category,
+        "normalized_subtype": normalized_subtype,
+        "mapping_basis": basis,
+        "mapping_confidence": confidence,
+        "classification_version": CLASSIFICATION_VERSION,
+    }

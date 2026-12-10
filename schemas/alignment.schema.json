@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/alignment.schema.json",
+  "title": "Chapter or paragraph alignment",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/chapterIndex"
+    },
+    {
+      "$ref": "#/$defs/paragraphAlignment"
+    }
+  ],
+  "$defs": {
+    "matchStatus": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNMATCHED_SOURCE",
+        "UNMATCHED_TARGET",
+        "OUT_OF_ORDER",
+        "NEEDS_AGENT_ALIGNMENT"
+      ]
+    },
+    "chapterGroup": {
+      "type": "object",
+      "required": [
+        "chapter_id",
+        "source_chapter_ids",
+        "target_chapter_ids",
+        "relation",
+        "status",
+        "confidence",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "chapter_id": {
+          "type": "string",
+          "pattern": "^CH[0-9]{3,}$"
+        },
+        "source_chapter_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "target_chapter_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "relation": {
+          "enum": [
+            "ONE_TO_ONE",
+            "ONE_TO_MANY",
+            "MANY_TO_ONE",
+            "UNMATCHED_SOURCE",
+            "UNMATCHED_TARGET",
+            "UNCERTAIN"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/matchStatus"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "method": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "needs_agent_alignment": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "chapterIndex": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "book_id",
+        "groups",
+        "unmatched_source",
+        "unmatched_target"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "alignment_version": {
+          "type": "string"
+        },
+        "book_id": {
+          "type": "string"
+        },
+        "source_sha256": {
+          "type": "string"
+        },
+        "target_sha256": {
+          "type": "string"
+        },
+        "chapter_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/chapterGroup"
+          }
+        },
+        "unmatched_source": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unmatched_target": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "paragraphGroup": {
+      "type": "object",
+      "required": [
+        "alignment_id",
+        "source_paragraph_ids",
+        "target_paragraph_ids",
+        "status",
+        "method",
+        "confidence",
+        "needs_agent_alignment"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "alignment_id": {
+          "type": "string",
+          "pattern": "^AL_CH[0-9]{3,}_[0-9]{4,}$"
+        },
+        "source_paragraph_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "target_paragraph_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/matchStatus"
+        },
+        "method": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "needs_agent_alignment": {
+          "type": "boolean"
+        }
+      }
+    },
+    "paragraphAlignment": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "chapter_id",
+        "source_chapter_ids",
+        "target_chapter_ids",
+        "source_paragraph_ids",
+        "target_paragraph_ids",
+        "groups"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "alignment_version": {
+          "type": "string"
+        },
+        "chapter_id": {
+          "type": "string",
+          "pattern": "^CH[0-9]{3,}$"
+        },
+        "source_chapter_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target_chapter_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "method": {
+          "type": "string"
+        },
+        "source_paragraph_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target_paragraph_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "matched_group_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "matched_source_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "matched_target_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_paragraph_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "target_paragraph_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paragraphGroup"
+          }
+        },
+        "unmatched_source": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "unmatched_target": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

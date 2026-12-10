@@ -1,0 +1,93 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+pytest-of-*/
+.wheeltest/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Project workspace data
+workspace/*
+!workspace/.gitkeep
+workspace/**/state.db
+workspace/**/state.db-*
+*.log
+
+# Generated demo fixtures are reproducible from scripts/
+tests/fixtures/*.epub
+
+# Editor/OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Launcher fallback data directory
+.userdata/
+
+# === Stage 29 privacy consolidation ===
+# Local user data, runtime state and generated evidence must never be published.
+# === Stage 30 local archive ===
+/local_archive/
+local_archive/
+venv/
+node_modules/
+apps/web/node_modules/
+apps/web/dist/
+artifacts/
+/stage*/
+/s16e_debug_*/
+_stage29_quarantine/
+docs/demo_artifacts/
+workspace/
+
+# Databases, logs, event streams and backups
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+*.bak
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+auth.json
+
+# Historical stage reports / diagnosis notes that contain machine-specific
+# paths or real run evidence. They stay in the local working copy only.
+/docs/STAGE*.md
+!/docs/STAGE29_*.md
+/docs/BATCH_D1200E13DE68_FAILURE_ROOT_CAUSE_ANALYSIS.md
+/docs/BATCH_EXECUTION_REPAIR_IMPLEMENTATION.md
+/docs/BATCH_EXECUTION_REPAIR_PHASE_A_AUDIT.md
+/docs/LIVE_BROWSER_AUDIT_FAILURE_DIAGNOSIS.md
+
+# === Stage 32 repository hygiene ===
+coverage/
+*.tsbuildinfo
+.mypy_cache/
+.ruff_cache/
+*.dmp
+*.dump
+*.tmp
+*.epub
+*.txt.upload
+userdata/
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+!.env.example
+prompts/.gitkeep
+
+

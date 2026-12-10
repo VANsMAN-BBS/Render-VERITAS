@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "translation-audit"
+version = "0.1.0"
+description = "Deterministic EPUB bilingual translation-audit preprocessing and validation framework"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{name = "Translation Audit Framework"}]
+dependencies = [
+  "EbookLib>=0.18,<1",
+  "lxml>=5.0,<7",
+  "jsonschema>=4.21,<5",
+  "httpx>=0.27,<1"
+]
+
+[project.optional-dependencies]
+api = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.32,<1",
+  "python-multipart>=0.0.18,<1",
+  "httpx>=0.27,<1"
+]
+dev = [
+  "pytest>=8.0,<10",
+  "httpx>=0.27,<1"
+]
+
+[project.scripts]
+taudit = "translation_audit.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/translation_audit/config" = [
+  "config/default.json",
+  "config/severity_rules.json",
+  "config/category_rules.json",
+  "config/schema_version.json",
+  "config/provider_presets.json"
+]
+"share/translation_audit/schemas" = [
+  "schemas/book.schema.json",
+  "schemas/chapter.schema.json",
+  "schemas/alignment.schema.json",
+  "schemas/audit_result.schema.json",
+  "schemas/verification.schema.json",
+  "schemas/manifest.schema.json",
+  "schemas/chapter_verification.schema.json",
+  "schemas/region_map.schema.json",
+  "schemas/semantic_block.schema.json",
+  "schemas/semantic_alignment_task.schema.json",
+  "schemas/semantic_alignment_result.schema.json",
+  "schemas/semantic_alignment_validation.schema.json",
+  "schemas/alignment_run.schema.json",
+  "schemas/stage8_issue.schema.json",
+  "schemas/stage11_audit_response.schema.json"
+]
+"share/translation_audit/prompts" = [
+  "prompts/registry.json",
+  "prompts/translation_audit_chapter_audit_v1.md"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

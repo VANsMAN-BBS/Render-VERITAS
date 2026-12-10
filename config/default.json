@@ -1,0 +1,172 @@
+{
+  "config_version": "1.0.0",
+  "workspace_root": "workspace",
+  "active_project_filename": "active_book.json",
+  "processing_mode": "whole",
+  "epub": {
+    "limits": {
+      "max_entries": 5000,
+      "max_file_bytes": 52428800,
+      "max_total_bytes": 536870912,
+      "max_compression_ratio": 200.0,
+      "min_ratio_check_bytes": 1048576
+    },
+    "chapter_nav_depth": "auto",
+    "allow_xhtml_fallback": false,
+    "max_xml_bytes": 33554432
+  },
+  "task": {
+    "max_estimated_tokens": 120000,
+    "chunk_target_tokens": 60000,
+    "characters_per_token": 4.0,
+    "cjk_characters_per_token": 1.0,
+    "max_input_bytes": 8388608
+  },
+  "matching": {
+    "chapter": {
+      "min_pair_score": 0.38,
+      "min_group_score": 0.32,
+      "max_group_span": 3,
+      "group_size_penalty": 0.015,
+      "position_weight": 0.25,
+      "length_weight": 0.25,
+      "number_weight": 0.30,
+      "title_weight": 0.20
+    },
+    "paragraph": {
+      "engine": "GLOBAL_SEMANTIC_V2",
+      "min_pair_score": 0.38,
+      "min_group_score": 0.34,
+      "group_size_penalty": 0.01,
+      "max_group_size": 3,
+      "length_sigma": 1.15,
+      "number_weight": 0.35,
+      "length_weight": 0.45,
+      "context_weight": 0.20
+    },
+    "semantic_blocks": {
+      "max_characters": 700,
+      "max_paragraphs": 4,
+      "max_tokens": 260,
+      "long_paragraph_characters": 360,
+      "short_paragraph_characters": 220
+    },
+    "embedding": {
+      "provider": "NONE",
+      "allow_download": false
+    }
+  },
+  "audit": {
+    "output_risk": {
+      "enabled": true,
+      "max_visible_output_tokens": 5200,
+      "reasoning_base_tokens": 2500,
+      "reasoning_tokens_per_group": 1400,
+      "reasoning_max_tokens": 14500,
+      "schema_overhead_tokens": 900,
+      "tokens_per_issue": 420,
+      "issue_density_per_group": 1.0,
+      "issue_density_per_1000_source_chars": 1.2,
+      "max_issue_estimate": 40,
+      "safety_multiplier": 1.25,
+      "output_safety_margin_tokens": 512,
+      "max_output_utilization": 0.85,
+      "min_groups_per_window": 1,
+      "max_groups_per_window": 8
+    },
+    "recovery": {
+      "enabled": true,
+      "max_depth": 1,
+      "max_subtasks_per_task": 2,
+      "max_subtasks_per_run": 12
+    }
+  },
+  "coverage": {
+    "audit_node_types": [
+      "BODY_PARAGRAPH",
+      "CHAPTER_TITLE",
+      "SECTION_HEADING",
+      "LIST_ITEM",
+      "BLOCKQUOTE",
+      "ASIDE_CONTENT",
+      "FIGURE_CAPTION",
+      "IMAGE",
+      "FOOTNOTE",
+      "ENDNOTE",
+      "TABLE_CONTENT",
+      "TABLE_HEADER",
+      "TABLE_CAPTION",
+      "PREFORMATTED",
+      "DEFINITION_ITEM",
+      "UNCLASSIFIED_CONTENT",
+      "DECORATIVE_TEXT"
+    ],
+    "special_node_types": [
+      "FIGURE_CAPTION",
+      "IMAGE",
+      "FOOTNOTE",
+      "ENDNOTE",
+      "TABLE_CONTENT",
+      "TABLE_HEADER",
+      "TABLE_CAPTION",
+      "PREFORMATTED",
+      "UNCLASSIFIED_CONTENT",
+      "DECORATIVE_TEXT"
+    ]
+  },
+  "v2_alignment": {
+    "enabled": true,
+    "mode": "shadow",
+    "materialize": false,
+    "max_task_input_tokens": 60000,
+    "front_matter_policy": "exclude_from_body",
+    "regions": {
+      "note_heading_patterns": [
+        "注释",
+        "注",
+        "尾注",
+        "脚注",
+        "Notes",
+        "Footnote",
+        "Footnotes",
+        "Endnotes"
+      ],
+      "table_heading_patterns": [
+        "Table of Organization",
+        "Order of Battle",
+        "Dramatis Personae",
+        "组织结构表",
+        "编制表",
+        "人物表"
+      ],
+      "poetry_min_run": 2,
+      "poetry_max_line_chars": 80,
+      "poetry_candidate_confidence": 0.55,
+      "poetry_high_confidence": 0.80
+    },
+    "blocks": {
+      "minimum_source_words": 300,
+      "target_source_words": 1200,
+      "maximum_source_words": 2000,
+      "target_tokens_per_source_word": 1.7,
+      "minimum_target_tokens": 500,
+      "maximum_target_tokens": 3400,
+      "boundary_overlap_paragraphs": 2,
+      "max_block_tokens": 6000
+    },
+    "shadow": {
+      "provider": "DETERMINISTIC_BASELINE",
+      "write_results": true
+    }
+  },
+  "review": {
+    "high_severity": [
+      4,
+      5
+    ]
+  },
+  "reports": {
+    "max_description_chars_in_markdown": 1200,
+    "include_agent_notes": true
+  }
+}

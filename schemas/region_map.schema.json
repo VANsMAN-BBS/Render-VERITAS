@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/region_map.schema.json",
+  "title": "v2 content region map",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "region_schema_version",
+    "book_id",
+    "side",
+    "chapter_id",
+    "chapter",
+    "assignments",
+    "structures",
+    "warnings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string"},
+    "region_schema_version": {"type": "string"},
+    "book_id": {"type": "string"},
+    "side": {"enum": ["source", "target"]},
+    "chapter_id": {"type": "string"},
+    "chapter": {"$ref": "#/$defs/chapterRegion"},
+    "assignments": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/assignment"}
+    },
+    "structures": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/structure"}
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "region": {
+      "enum": [
+        "FRONT_MATTER", "BODY_TEXT", "FOOTNOTE", "ENDNOTE", "TABLE", "LIST",
+        "POETRY", "BLOCKQUOTE", "IMAGE_CAPTION", "APPENDIX", "BACK_MATTER",
+        "UNCLASSIFIED_CONTENT", "DECORATIVE", "HEADER_FOOTER"
+      ]
+    },
+    "structureType": {
+      "enum": [
+        "PROSE", "TABLE", "LIST", "POETRY", "POETRY_CANDIDATE",
+        "BLOCKQUOTE", "NOTE_GROUP", "IMAGE_CAPTION", "PREFORMATTED",
+        "MIXED", "UNKNOWN"
+      ]
+    },
+    "chapterRegion": {
+      "type": "object",
+      "required": [
+        "chapter_id", "side", "primary_region", "body_eligible",
+        "numbered_body", "confidence", "reason", "title",
+        "notes_present", "structural_review"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "chapter_id": {"type": "string"},
+        "side": {"enum": ["source", "target"]},
+        "primary_region": {"$ref": "#/$defs/region"},
+        "body_eligible": {"type": "boolean"},
+        "numbered_body": {"type": "boolean"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "reason": {"type": "string"},
+        "title": {"type": "string"},
+        "notes_present": {"type": "boolean"},
+        "structural_review": {"type": "boolean"}
+      }
+    },
+    "assignment": {
+      "type": "object",
+      "required": [
+        "paragraph_id", "chapter_id", "side", "region",
+        "region_confidence", "region_reason", "structure_type",
+        "body_eligible", "structural_review", "hints"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "paragraph_id": {"type": "string"},
+        "chapter_id": {"type": "string"},
+        "side": {"enum": ["source", "target"]},
+        "region": {"$ref": "#/$defs/region"},
+        "region_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "region_reason": {"type": "string"},
+        "structure_id": {"type": ["string", "null"]},
+        "structure_type": {"$ref": "#/$defs/structureType"},
+        "structure_role": {"type": ["string", "null"]},
+        "order_in_structure": {"type": ["integer", "null"], "minimum": 1},
+        "body_eligible": {"type": "boolean"},
+        "structural_review": {"type": "boolean"},
+        "hints": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "structure": {
+      "type": "object",
+      "required": [
+        "structure_id", "chapter_id", "side", "region", "structure_type",
+        "confidence", "detection_method", "heading_paragraph_ids",
+        "ordered_paragraph_ids", "container", "structural_warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "structure_id": {"type": "string"},
+        "chapter_id": {"type": "string"},
+        "side": {"enum": ["source", "target"]},
+        "region": {"$ref": "#/$defs/region"},
+        "structure_type": {"$ref": "#/$defs/structureType"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "detection_method": {"type": "string"},
+        "heading_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "ordered_paragraph_ids": {"type": "array", "items": {"type": "string"}},
+        "container": {"type": "object"},
+        "structural_warnings": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

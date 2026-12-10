@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "parser_version": "2.0.0",
+  "extractor_version": "2.0.0",
+  "alignment_version": "1.0.0",
+  "task_package_version": "1.0.0",
+  "validator_version": "1.0.0",
+  "report_version": "1.0.0",
+  "config_version": "1.0.0",
+  "alignment_v2_schema_version": "1.0.0",
+  "alignment_engine_version": "HYBRID_BLOCKS_1",
+  "region_schema_version": "1.0.0",
+  "block_schema_version": "1.0.0"
+}

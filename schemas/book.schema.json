@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/book.schema.json",
+  "title": "Extracted EPUB book",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "book_id",
+    "side",
+    "metadata",
+    "epub_version",
+    "opf_path",
+    "spine",
+    "navigation",
+    "source_sha256",
+    "parser_version",
+    "chapters"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "book_id": {
+      "type": "string",
+      "pattern": "^BOOK_[A-Za-z0-9_]+$"
+    },
+    "side": {
+      "enum": [
+        "source",
+        "target"
+      ]
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    },
+    "epub_version": {
+      "type": "string"
+    },
+    "opf_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nav_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ncx_path": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "spine": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/spineItem"
+      }
+    },
+    "navigation": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/navigationEntry"
+      }
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/chapterSummary"
+      }
+    },
+    "parse_report": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "required": [
+        "title",
+        "creators",
+        "language"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "creators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "language": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "isbn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "rights": {
+          "type": "string"
+        }
+      }
+    },
+    "spineItem": {
+      "type": "object",
+      "required": [
+        "index",
+        "idref",
+        "href",
+        "media_type",
+        "linear"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "idref": {
+          "type": "string"
+        },
+        "href": {
+          "type": "string"
+        },
+        "media_type": {
+          "type": "string"
+        },
+        "linear": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "navigationEntry": {
+      "type": "object",
+      "required": [
+        "label",
+        "href",
+        "path",
+        "level",
+        "order",
+        "children"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "href": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "fragment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/navigationEntry"
+          }
+        }
+      }
+    },
+    "chapterSummary": {
+      "type": "object",
+      "required": [
+        "chapter_id",
+        "ordinal",
+        "title",
+        "source_files",
+        "spine_indices",
+        "paragraph_count"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "chapter_id": {
+          "type": "string",
+          "pattern": "^[ST]_CH[0-9]{3,}$"
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "source_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spine_indices": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "paragraph_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

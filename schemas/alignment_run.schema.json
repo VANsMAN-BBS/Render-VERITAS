@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/alignment_run.schema.json",
+  "title": "v2 alignment run manifest",
+  "type": "object",
+  "required": [
+    "schema_version", "alignment_run_id", "book_id", "engine",
+    "engine_version", "source_sha256", "target_sha256", "status",
+    "created_at", "task_ids", "chapters"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "string"},
+    "alignment_run_id": {"type": "string"},
+    "book_id": {"type": "string"},
+    "engine": {"type": "string"},
+    "engine_version": {"type": "string"},
+    "source_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "target_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "status": {"enum": ["PLANNED", "TASKS_READY", "IN_PROGRESS", "VALIDATED", "FAILED", "SUPERSEDED"]},
+    "created_at": {"type": "string"},
+    "completed_at": {"type": ["string", "null"]},
+    "task_ids": {"type": "array", "items": {"type": "string"}},
+    "chapters": {"type": "array", "items": {"type": "string"}},
+    "config_hash": {"type": "string"},
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}

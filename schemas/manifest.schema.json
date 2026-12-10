@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/manifest.schema.json",
+  "title": "Project or task manifest",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/projectManifest"
+    },
+    {
+      "$ref": "#/$defs/taskManifest"
+    }
+  ],
+  "$defs": {
+    "hashFile": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "size_bytes"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original_path": {
+          "type": "string"
+        },
+        "stored_path": {
+          "type": "string"
+        }
+      }
+    },
+    "projectManifest": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "book_id",
+        "created_at",
+        "status",
+        "source",
+        "target"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "book_id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/hashFile"
+        },
+        "target": {
+          "$ref": "#/$defs/hashFile"
+        }
+      }
+    },
+    "taskManifest": {
+      "type": "object",
+      "required": [
+        "task_id",
+        "book_id",
+        "chapter_id",
+        "source_chapter_ids",
+        "target_chapter_ids",
+        "output_path",
+        "schema_path",
+        "status"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "pattern": "^TASK_CH[0-9]{3,}$"
+        },
+        "book_id": {
+          "type": "string"
+        },
+        "chapter_id": {
+          "type": "string",
+          "pattern": "^CH[0-9]{3,}$"
+        },
+        "source_chapter_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target_chapter_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output_path": {
+          "type": "string"
+        },
+        "schema_path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "estimated_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

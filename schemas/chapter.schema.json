@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://translation-audit.local/schemas/chapter.schema.json",
+  "title": "Extracted chapter",
+  "type": "object",
+  "required": [
+    "chapter_id",
+    "side",
+    "book_id",
+    "ordinal",
+    "title",
+    "source_files",
+    "spine_indices",
+    "paragraphs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "chapter_id": {
+      "type": "string",
+      "pattern": "^[ST]_CH[0-9]{3,}$"
+    },
+    "side": {
+      "enum": [
+        "source",
+        "target"
+      ]
+    },
+    "book_id": {
+      "type": "string"
+    },
+    "ordinal": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "nav_label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "spine_indices": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "is_front_matter": {
+      "type": "boolean"
+    },
+    "paragraph_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "node_type_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "paragraphs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/paragraph"
+      }
+    },
+    "footnote_links": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "extraction_warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "paragraph": {
+      "type": "object",
+      "required": [
+        "paragraph_id",
+        "chapter_id",
+        "node_type",
+        "ordinal",
+        "raw_text",
+        "normalized_text",
+        "source_location"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "paragraph_id": {
+          "type": "string",
+          "pattern": "^[ST]_CH[0-9]{3,}_P[0-9]{4,}$"
+        },
+        "chapter_id": {
+          "type": "string",
+          "pattern": "^[ST]_CH[0-9]{3,}$"
+        },
+        "node_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "raw_text": {
+          "type": "string"
+        },
+        "normalized_text": {
+          "type": "string"
+        },
+        "source_location": {
+          "$ref": "#/$defs/location"
+        },
+        "footnote_refs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": [
+        "epub_path",
+        "spine_index",
+        "dom_xpath",
+        "text_sha256",
+        "text_mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "epub_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spine_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dom_xpath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "text_mode": {
+          "enum": [
+            "full",
+            "direct",
+            "attribute:alt",
+            "attribute:title"
+          ]
+        },
+        "cfi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_tag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ancestor_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "element_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attributes": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

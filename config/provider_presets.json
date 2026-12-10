@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.0.0",
+  "catalog_version": "2026.12.07",
+  "source_urls": [
+    "https://opencode.ai/docs/console/go/",
+    "https://opencode.ai/docs/console/models/"
+  ],
+  "presets": [
+    {
+      "preset_id": "OPENCODE_GO",
+      "name": "OpenCode Go",
+      "provider_kind": "OPENCODE_GO",
+      "description": "OpenCode Console Go subscription endpoint. Uses a Go API key from the OpenCode Console; never reads OpenCode local auth.",
+      "base_url": "https://opencode.ai/inference/go/v1",
+      "default_protocol": "OPENAI_CHAT",
+      "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://opencode.ai/docs/console/go/",
+      "catalog_version": "2026.12.07",
+      "models": [
+        {
+          "model_id": "deepseek-v4.1-flash",
+          "display_name": "DeepSeek V4.1 Flash",
+          "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+          "context_window": null,
+          "max_output_tokens": null,
+          "capabilities": {"structured_json": "UNKNOWN", "tool_calls": "UNKNOWN"},
+          "limitations": ["SEED model ID; use Discover Models for authoritative current catalog.", "May require Global region in Console privacy settings."],
+          "source": "SEED"
+        },
+        {
+          "model_id": "kimi-k3",
+          "display_name": "Kimi K3",
+          "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+          "context_window": null,
+          "max_output_tokens": null,
+          "capabilities": {"structured_json": "UNKNOWN", "tool_calls": "UNKNOWN"},
+          "limitations": ["SEED model ID; use Discover Models for authoritative current catalog."],
+          "source": "SEED"
+        },
+        {
+          "model_id": "glm-5.4",
+          "display_name": "GLM-5.4",
+          "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+          "context_window": null,
+          "max_output_tokens": null,
+          "capabilities": {"structured_json": "UNKNOWN", "tool_calls": "UNKNOWN"},
+          "limitations": ["SEED model ID; use Discover Models for authoritative current catalog."],
+          "source": "SEED"
+        }
+      ],
+      "limitations": [
+        "Go model IDs and protocols change; the models endpoint is authoritative.",
+        "OpenCode Go requests use x-opencode-session for routing/caching.",
+        "The OpenCode Go API is not assumed to be identical to OpenAI's API."
+      ]
+    },
+    {
+      "preset_id": "OPENAI",
+      "name": "OpenAI",
+      "provider_kind": "OPENAI",
+      "description": "OpenAI Chat Completions or Responses API.",
+      "base_url": "https://api.openai.com/v1",
+      "default_protocol": "OPENAI_CHAT",
+      "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://platform.openai.com/docs/api-reference",
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["Model IDs and structured-output support must be discovered or entered manually."]
+    },
+    {
+      "preset_id": "DEEPSEEK",
+      "name": "DeepSeek",
+      "provider_kind": "DEEPSEEK",
+      "description": "DeepSeek OpenAI-compatible Chat Completions endpoint.",
+      "base_url": "https://api.deepseek.com/v1",
+      "default_protocol": "OPENAI_CHAT",
+      "protocols": ["OPENAI_CHAT"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://api-docs.deepseek.com/",
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["Only Chat Completions is declared for this preset; do not assume Responses API support."]
+    },
+    {
+      "preset_id": "ANTHROPIC",
+      "name": "Anthropic",
+      "provider_kind": "ANTHROPIC",
+      "description": "Anthropic Messages API.",
+      "base_url": "https://api.anthropic.com/v1",
+      "default_protocol": "ANTHROPIC_MESSAGES",
+      "protocols": ["ANTHROPIC_MESSAGES"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://docs.anthropic.com/en/api/messages",
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["Uses Anthropic Messages, not OpenAI Chat Completions."]
+    },
+    {
+      "preset_id": "GEMINI",
+      "name": "Google Gemini",
+      "provider_kind": "GEMINI",
+      "description": "Google Gemini generateContent API.",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "default_protocol": "GEMINI_GENERATE_CONTENT",
+      "protocols": ["GEMINI_GENERATE_CONTENT"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://ai.google.dev/api/generate-content",
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["API key is sent in a header, never in the URL."]
+    },
+    {
+      "preset_id": "OPENROUTER",
+      "name": "OpenRouter",
+      "provider_kind": "OPENROUTER",
+      "description": "OpenRouter OpenAI-compatible Chat Completions.",
+      "base_url": "https://openrouter.ai/api/v1",
+      "default_protocol": "OPENAI_CHAT",
+      "protocols": ["OPENAI_CHAT"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": "https://openrouter.ai/docs",
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["OpenRouter may add provider-specific headers or routing behavior."]
+    },
+    {
+      "preset_id": "CUSTOM_OPENAI",
+      "name": "Custom OpenAI-compatible",
+      "provider_kind": "CUSTOM_OPENAI",
+      "description": "Custom OpenAI-compatible base URL.",
+      "base_url": "http://127.0.0.1:8000/v1",
+      "default_protocol": "OPENAI_CHAT",
+      "protocols": ["OPENAI_CHAT", "OPENAI_RESPONSES"],
+      "model_discovery": true,
+      "editable_base_url": true,
+      "requires_api_key": true,
+      "docs_url": null,
+      "catalog_version": "2026.12.07",
+      "models": [],
+      "limitations": ["Capabilities are UNKNOWN until tested by the user."]
+    }
+  ]
+}

@@ -1,209 +1,211 @@
-# Translation Audit
+# Translation Audit（译文审校）
 
-A local, self-hosted framework for evidence-backed **English → Chinese translation
-auditing** of EPUB and TXT books. It combines deterministic preprocessing and
-validation with optional, user-configured AI provider review and a browser UI.
+## 项目定位
 
-The project has two cooperating layers:
+Translation Audit 是一个本地运行的中英双语译文审校工具。它把英文原文与中文译文
+按章节和段落对齐，生成结构化的审校任务，校验证据和覆盖范围，并输出可追溯的问题
+报告。
 
-1. **Deterministic core** (`src/translation_audit`): EPUB/TXT import, text
-   extraction, chapter and paragraph alignment, task packaging, JSON-Schema and
-   evidence validation, interruption recovery and report generation.
-2. **Local web application**: a FastAPI service (`src/translation_audit/api`) and a
-   React/Vite UI (`apps/web`). Both bind to `127.0.0.1` and are started by the
-   launcher. Users import their own books, run chapter audits through a provider
-   they configure, review issues, and export reports.
+项目同时提供两层能力：
 
-Original EPUB/TXT files are always opened **read-only**. The tool never rewrites
-them and never uploads a book anywhere.
+- 确定性预处理与校验：EPUB/TXT 导入、提取、章节与段落对齐、任务打包、Schema
+  与证据校验、恢复与报告。
+- 本地 Web 应用：FastAPI 后端与 React 前端，默认只监听 `127.0.0.1`。
 
-## Status
+## 解决的问题
 
-- Stages 10–28 are complete. Stage 28 (political/geopolitical integrity) finished
-  as `PASS_WITH_REVIEW`.
-- Prompt `translation_audit.chapter_audit` **1.3.0** is registered and is the
-  default for new runs. It has **not** yet been validated against a live provider;
-  Stage 28 validation was offline and rule-based.
-- The Stage 28 full-book scan produces **candidate** findings. Candidates are not
-  confirmed translation errors and require human review. The system does not infer
-  translator motive, censorship intent, or political affiliation.
+机器翻译或人工译文常出现漏译、误译、语义弱化、主体/责任变化、地名或政治概念被
+替换等问题。仅靠通读很难稳定定位，也难以保留原文证据。本项目把这些检查拆成可
+复核的任务，要求每条问题都带有原文证据、译文证据和影响说明。
 
-## Core capabilities
+## 主要功能
 
-- Safe EPUB 2 / EPUB 3 reading through ZIP + XML without extracting to disk.
-- Container, OPF, manifest, spine, EPUB 3 Navigation and EPUB 2 NCX parsing.
-- XHTML block classification (`CHAPTER_TITLE`, `BODY_PARAGRAPH`, `LIST_ITEM`,
-  `BLOCKQUOTE`, `FOOTNOTE`, `ENDNOTE`, `FIGURE_CAPTION`, tables, headers/footers,
-  and more).
-- Stable IDs and XPath locations with raw-text SHA-256 hashes.
-- TXT segmentation support.
-- Conservative chapter matching (one-to-one, one-to-many, many-to-one, unmatched).
-- Conservative paragraph alignment with split (1:N) and merge (N:1) candidates.
-- Whole-chapter task packages with source/target text, alignment, locations,
-  rules, context slots and token estimates.
-- JSON-Schema validation of AI audit results, with two-sided evidence checks and
-  full chapter coverage validation.
-- Impact-aware severity calibration: original model severity, calibrated severity
-  and confidence are stored separately.
-- Political and geopolitical integrity checks (Stage 28): political concepts,
-  geopolitical entities, political actors, relationships, historical framing and
-  viewpoint shifts, each backed by explicit evidence.
-- Cross-paragraph pattern records for repeated entity/concept shifts. Patterns are
-  advisory and never replace individual issues.
-- Truncation recovery, interruption recovery and atomic writes.
-- Per-chapter and consolidated Markdown/JSON reports.
-- React UI for projects, extraction, alignment, runs, results, recovery review and
-  provider settings.
+- 读取 EPUB 2/EPUB 3 与 TXT，原文文件只读，不自动改写。
+- 章节匹配与段落对齐，支持一对一、一对多、多对一和未匹配项。
+- 规则对齐：本地确定性匹配，不调用 AI Provider。
+- AI 辅助审校：使用用户自行配置的 Provider 对章节任务进行审校。
+- 证据校验：原文引用、译文引用、对齐组、覆盖范围、原文位置与哈希校验。
+- Impact Dimensions 与 Severity 校准：模型原始等级、校准等级和置信度分开保存。
+- 政治与地缘语义检查：政治概念、地缘实体、政治主体、历史与立场偏移，均要求证据。
+- 跨段落模式：重复实体替换、概念泛化等以独立关联记录呈现，不替代单条问题。
+- 恢复与复核：截断恢复、局部恢复、人工复核、报告导出。
+- 本地 Web UI：项目、提取、对齐、审校运行、结果、恢复复核和 Provider 设置。
 
-## Requirements
+## 工作流程
 
-- Windows for the bundled launcher (the Python core also runs on Linux/macOS).
-- Python 3.10+.
-- Node.js 18+ only for frontend development builds.
+```text
+导入原文/译文
+  -> 提取（章节、段落、位置、哈希）
+  -> 对齐（规则对齐；可选 AI 辅助与人工修正）
+  -> 生成审校任务
+  -> AI 审校（使用用户配置的 Provider）
+  -> 证据与覆盖校验、Impact/Severity 校准
+  -> 人工复核
+  -> 报告与导出
+```
 
-## Install
+## 安装与运行
 
-Windows PowerShell:
+### 开发环境
+
+要求：Windows（推荐）、Python 3.10+；前端开发需要 Node.js 18+。
 
 ```powershell
 cd Translation_Audit
 uv venv --python 3.12
 uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
-```
 
-Frontend dependencies:
-
-```powershell
 cd apps\web
 npm install
 ```
 
-Linux/macOS:
-
-```bash
-cd Translation_Audit
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e ".[dev]"
-```
-
-If the package is installed outside the repository, set `TAUDIT_RESOURCE_ROOT` to
-the directory containing `config/` and `schemas/`, or use the data files installed
-under `share/translation_audit`.
-
-## Run locally
-
-Development mode (API + Vite dev server):
+启动开发模式：
 
 ```powershell
 start-translation-audit.bat
 ```
 
-Production mode (API + built frontend):
+启动生产模式（使用前端生产构建）：
 
 ```powershell
 start-translation-audit-production.bat
 ```
 
-Default local endpoints:
+默认地址：
 
-- API: `http://127.0.0.1:8010`
-- Web UI: `http://127.0.0.1:5173` (development) or the production port reported by the launcher
+- API：`http://127.0.0.1:8010`
+- 开发前端：`http://127.0.0.1:5173`
 
-The deterministic CLI remains available:
+### Windows 便携版
 
-```bash
-taudit --help
+从 GitHub Releases 下载 Windows x64 便携包：
+
+`https://github.com/VANsMAN-BBS/Render-VERITAS/releases`
+
+当前测试版本为 `v0.1.0-beta.2`。解压后双击：
+
+```text
+Start TranslationAudit.cmd
 ```
 
-## Data storage and privacy boundary
+便携版自带 Python 运行时和前端构建产物，不需要安装 Python、Node.js、npm 或 Git。
+应用默认只监听 `127.0.0.1:8010`。
 
-**Public repository (source code):** application source, tests, schemas, prompt
-templates, sanitized documentation, configuration templates and dependency
-manifests.
+## 本地数据目录
 
-**Local private data (never committed):**
-
-- User databases, projects, runs, issues and provider request/response history.
-- Uploaded or imported EPUB/TXT files.
-- API keys and provider configuration.
-- Logs and local recovery data.
-- Real audit results and full-book scan output.
-
-User data is stored outside the repository under:
+用户数据保存在仓库之外：
 
 ```text
 %LOCALAPPDATA%\TranslationAudit
 ```
 
-Provider API keys are entered in the local UI and stored in that local data
-directory. They are never written into the repository. `.gitignore` excludes local
-data, databases, logs, environment files, generated artifacts and historical stage
-working directories.
+包括项目数据库、导入记录、提取与对齐结果、人工修正、运行记录、日志、Provider
+配置和本地凭据。重新解压或替换便携包不会主动删除该目录。
 
-## Tests
+## AI Provider 与数据传输
 
-Backend:
+- 项目不内置 AI Provider，也不包含任何 API Key。
+- 用户在本地 UI 中配置 Provider、模型和 API Key。
+- 执行 AI 审校时，相关章节/段落文本会发送给用户选择的 Provider。
+- 规则对齐、提取、校验和报告生成在本地完成，不调用 Provider。
+- Provider 凭据保存在本地数据目录，不写入公开仓库。
 
-```bash
+## 隐私边界
+
+公开仓库包含：源代码、测试、Schema、Prompt 模板、非敏感配置模板、脱敏文档和
+依赖清单。
+
+本地私有数据包括：用户数据库、导入的 EPUB/TXT、提取与对齐结果、历史运行与审校
+结果、Provider 凭据、日志和真实报告。这些内容不进入公开仓库，也不进入便携发行包。
+
+`.gitignore` 排除了 `artifacts/`、`local_archive/`、`workspace/`、`.userdata/`、
+数据库、日志、真实运行数据和历史阶段工作目录。
+
+## 安全设计
+
+- API 默认只绑定 `127.0.0.1`，拒绝非回环监听地址。
+- 浏览器请求经过本地 Origin 校验和 CSRF 校验。
+- EPUB 以只读方式打开，不自动修改原始文件。
+- ZIP/XML 解析禁止网络访问、DTD 加载和实体扩展。
+- 写文件使用临时文件和原子替换。
+- 便携版退出时自动终止后端进程。
+- 公开仓库不包含用户数据库、书籍文件、Provider 请求记录或 API Key。
+
+## 当前项目状态
+
+- 仓库：`https://github.com/VANsMAN-BBS/Render-VERITAS`（Public）。
+- 默认分支：`main`。
+- 当前测试发行版：`v0.1.0-beta.2`（Pre-release，非稳定版）。
+- Stage 33 已修复规则对齐中的段落分组排序缺陷：未匹配的 target-only 组会按译文
+  位置插入，避免译文段落序号回退。
+- 该修复已纳入本版本源码和便携包；真实用户项目仍需在修复后的应用中重新执行
+  规则对齐后才能确认实际效果。
+
+### 版本说明
+
+- Python 包版本：`0.1.0`（打包元数据）。
+- 前端/API 运行时版本：`0.2.0`。
+- 产品发行标签：`v0.1.0-beta.2`。
+
+以上字段属于不同层级，暂不强行统一为同一数字；发行说明以产品标签为准。
+
+## 已知限制
+
+- Prompt `1.3.0` 尚未完成真实 Provider 的全量验证。
+- 真实用户项目尚未完成修复后的重跑验证。
+- Windows 便携版未进行代码签名，SmartScreen 可能提示。
+- 项目 License 尚未最终确认（`LICENSE_CONFIRMATION_REQUIRED`）。
+- 第三方许可证声明仍建议进行法律复核。
+- 源码中存在 5 处可选恢复/异常范围功能的项目 ID 默认值；它们不是项目数据。
+- 测试中有 49 个合成 fixture；不包含真实用户书籍或真实项目数据。
+- 政治/地缘与全书扫描结果是候选发现，不是已确认的翻译错误。
+- AI 审校结果是辅助证据，不等同于人工最终结论。
+
+## 测试
+
+后端：
+
+```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Frontend:
+前端：
 
-```bash
+```powershell
 cd apps\web
 npm test
 npm run build
 ```
 
-As of Stage 28 the backend suite passed 468 tests and the frontend suite passed 38
-tests. Stage 29 adds UI coverage and re-runs both suites; see
-`artifacts/stage29/regression/` in the local working copy.
+当前基线（`v0.1.0-beta.2`）：
 
-## Documentation
+- Backend：470 passed，2 skipped（缺少可选 Moon 项目 fixture）。
+- Frontend：39 passed。
+- TypeScript：通过。
+- Production build：通过。
+- Stage 33 排序专项：4 passed。
+- 对齐定向测试：47 passed，1 skipped。
+- 全书规则对齐探针：30/30 章节组有效。
+- 独立便携版冒烟测试：通过。
+- 便携版合成规则对齐 E2E：通过（含重启持久化与重复执行幂等性）。
 
-Core documents:
+## 技术文档
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Data format](docs/DATA_FORMAT.md)
-- [EPUB parsing and security](docs/EPUB_PARSING.md)
-- [Alignment](docs/ALIGNMENT.md)
-- [Agent integration](docs/AGENT_INTEGRATION.md)
-- [Validation](docs/VALIDATION.md)
-- [Demo](docs/DEMO.md)
-- [Engineering acceptance](docs/ENGINEERING_ACCEPTANCE.md)
-- [Publication and privacy boundary](docs/PUBLICATION_AND_PRIVACY.md)
-- [Documentation structure](docs/DOCUMENTATION_STRUCTURE.md)
-
-Historical stage reports remain in `docs/` locally but are excluded from
-publication because they contain machine-specific paths and real run evidence.
-
-## Security
-
-- EPUBs are opened read-only and are never extracted to disk.
-- ZIP paths are validated against absolute paths, drive letters and `..` traversal.
-- Duplicate paths, encrypted entries, symbolic links, oversized entries and
-  suspicious compression ratios are rejected.
-- XML parsing disables network access, DTD loading and entity expansion.
-- All writes use a temporary file and atomic replace.
-- Provider calls are made only when the user starts a run and configures a provider.
-
-## Known limitations
-
-- Only linear spine XHTML is audited; non-linear spine items are recorded and skipped.
-- Footnote/endnote documents outside the spine are not followed; links are marked
-  unresolved instead of guessed.
-- Chapter boundary selection uses navigation hierarchy heuristics.
-- Strict XML parsing is the default; malformed HTML recovery is opt-in.
-- Rendering, CSS-hidden semantics, page layout and print pagination are out of scope.
-- The political/geopolitical lexicon is not a closed world; unlisted entities and
-  concepts are not automatically detected.
-- Candidate scans and pattern records are advisory and require human review.
-- Prompt 1.3.0 still needs a live-provider validation run before production claims.
-- There is currently no Git repository in the project directory; GitHub publication
-  was not performed.
+- [架构](docs/ARCHITECTURE.md)
+- [数据格式](docs/DATA_FORMAT.md)
+- [EPUB 解析与安全](docs/EPUB_PARSING.md)
+- [对齐](docs/ALIGNMENT.md)
+- [Agent 集成](docs/AGENT_INTEGRATION.md)
+- [校验](docs/VALIDATION.md)
+- [演示](docs/DEMO.md)
+- [工程验收](docs/ENGINEERING_ACCEPTANCE.md)
+- [公开发布与隐私边界](docs/PUBLICATION_AND_PRIVACY.md)
+- [文档结构](docs/DOCUMENTATION_STRUCTURE.md)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+当前状态：`LICENSE_CONFIRMATION_REQUIRED`。
+
+仓库为 Public 仅表示可公开查看，不代表已授予 MIT、Apache、GPL 或其他开源许可证。
+仓库中的 `LICENSE` 文件为既有文件，其版权归属与授权方式仍需权利人确认；本阶段未新增、
+修改或确认任何许可证，也不将本项目描述为已获得开源授权。

@@ -559,6 +559,92 @@ def _merge_windows(
     return merged
 
 
+def _order_alignment_groups(
+    groups: list[AlignmentGroup],
+    source_index: dict[str, int],
+    target_index: dict[str, int],
+) -> list[AlignmentGroup]:
+    """Order groups so source and target paragraph order stay monotonic.
+
+    Matched groups are sorted by source position. Source-only unmatched groups
+    are merged in source order; target-only unmatched groups are merged in
+    target order. The validator ignores the missing side, so this keeps both
+    order checks valid without weakening them.
+    """
+
+    def min_position(item: AlignmentGroup, index: dict[str, int], attr: str) -> int | None:
+        positions = [index[pid] for pid in getattr(item, attr) if pid in index]
+        return min(positions) if positions else None
+
+    matched: list[AlignmentGroup] = []
+    source_only: list[AlignmentGroup] = []
+    target_only: list[AlignmentGroup] = []
+    empty: list[AlignmentGroup] = []
+    for item in groups:
+        has_source = bool(item.source_paragraph_ids)
+        has_target = bool(item.target_paragraph_ids)
+        if has_source and has_target:
+            matched.append(item)
+        elif has_source:
+            source_only.append(item)
+        elif has_target:
+            target_only.append(item)
+        else:
+            empty.append(item)
+
+    matched.sort(
+        key=lambda item: (
+            min_position(item, source_index, "source_paragraph_ids") or 0,
+            min_position(item, target_index, "target_paragraph_ids") or 0,
+        )
+    )
+    source_only.sort(
+        key=lambda item: min_position(item, source_index, "source_paragraph_ids") or 0
+    )
+    target_only.sort(
+        key=lambda item: min_position(item, target_index, "target_paragraph_ids") or 0
+    )
+
+    merged: list[AlignmentGroup] = []
+    source_cursor = 0
+    for item in matched:
+        source_position = min_position(item, source_index, "source_paragraph_ids")
+        while source_cursor < len(source_only):
+            candidate = min_position(
+                source_only[source_cursor], source_index, "source_paragraph_ids"
+            )
+            if (
+                source_position is not None
+                and candidate is not None
+                and candidate < source_position
+            ):
+                merged.append(source_only[source_cursor])
+                source_cursor += 1
+            else:
+                break
+        merged.append(item)
+    merged.extend(source_only[source_cursor:])
+
+    ordered: list[AlignmentGroup] = []
+    target_cursor = 0
+    for item in merged:
+        target_position = min_position(item, target_index, "target_paragraph_ids")
+        if target_position is not None:
+            while target_cursor < len(target_only):
+                candidate = min_position(
+                    target_only[target_cursor], target_index, "target_paragraph_ids"
+                )
+                if candidate is not None and candidate < target_position:
+                    ordered.append(target_only[target_cursor])
+                    target_cursor += 1
+                else:
+                    break
+        ordered.append(item)
+    ordered.extend(target_only[target_cursor:])
+    ordered.extend(empty)
+    return ordered
+
+
 def align_paragraphs_global(
     group: ChapterAlignment,
     source_chapters: list[Chapter],
@@ -760,19 +846,7 @@ def align_paragraphs_global(
                 }
             )
 
-        def group_key(item: AlignmentGroup) -> tuple[int, int]:
-            source_positions = [
-                source_index[pid] for pid in item.source_paragraph_ids if pid in source_index
-            ]
-            target_positions = [
-                target_index[pid] for pid in item.target_paragraph_ids if pid in target_index
-            ]
-            return (
-                min(source_positions) if source_positions else 10**9,
-                min(target_positions) if target_positions else 10**9,
-            )
-
-        groups.sort(key=group_key)
+        groups = _order_alignment_groups(groups, source_index, target_index)
         for ordinal, item in enumerate(groups, start=1):
             item.alignment_id = make_alignment_id(group.chapter_id, ordinal)
         spans = [

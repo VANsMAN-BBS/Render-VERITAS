@@ -76,10 +76,19 @@ Historical reports that contain original absolute paths remain local-only.
 
 ## 6. Git status
 
-- The project directory currently has no `.git` repository.
-- No remote, initial commit, push or public release was performed.
-- Git history auditing is therefore `BLOCKED` (nothing to audit). This is not a
-  `PASS`.
+- Repository: `https://github.com/VANsMAN-BBS/Render-VERITAS` (Public).
+- Default branch: `main`.
+- Initial commit: `e345564a92d67d484b5e48bc966d8dbb8bc36bdf`.
+- The Stage 33 alignment-ordering fix is included in the Stage 34 source
+  commit.
+- Tags/Releases: `v0.1.0-beta.1` exists; `v0.1.0-beta.2` is the Stage 34 update
+  release tag.
+- The published history contains the audited source commit; no real credentials,
+  user databases, books or historical run data were found in it.
+- No force push, tag overwrite or history rewrite is performed. If a real
+  credential is ever found in history, rotate it and handle history separately.
+- Public visibility is not an open-source license grant. The project license
+  remains `LICENSE_CONFIRMATION_REQUIRED`.
 
 ## 7. Pre-publication checklist
 
@@ -88,6 +97,11 @@ Historical reports that contain original absolute paths remain local-only.
 3. Confirm `.gitignore` covers data, logs, databases, artifacts and stage dirs.
 4. Confirm `README.md` describes only verified capabilities.
 5. Confirm Prompt 1.3.0 status is described as not live-validated.
-6. Confirm Stage 28 scan output is described as candidate findings.
-7. Decide the license (MIT is present; confirm ownership before publication).
-8. Initialize Git only after user approval; audit history before any push.
+6. Confirm full-book scan output is described as candidate findings.
+7. Keep the license status as `LICENSE_CONFIRMATION_REQUIRED`; do not add an
+   unconfirmed license claim.
+8. Stage only the exact audited files; never add `artifacts/`, `local_archive/`,
+   databases, books, logs or the portable ZIP.
+9. Push without force; verify local and remote HEAD match.
+10. Create a new tag/release only with approval; upload only the verified portable
+    ZIP and verify the downloaded SHA-256.

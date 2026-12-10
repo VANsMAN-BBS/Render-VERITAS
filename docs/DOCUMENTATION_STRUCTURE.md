@@ -8,7 +8,7 @@ reports and local audit evidence are intentionally not part of the public tree.
 | Path | Purpose |
 |---|---|
 | `README.md` | Project overview, install, run, data boundary, limitations |
-| `LICENSE` | License terms |
+| `LICENSE` | License terms (ownership pending confirmation) |
 | `docs/ARCHITECTURE.md` | System architecture and module responsibilities |
 | `docs/DATA_FORMAT.md` | Workspace and data file formats |
 | `docs/EPUB_PARSING.md` | EPUB parsing and archive security |

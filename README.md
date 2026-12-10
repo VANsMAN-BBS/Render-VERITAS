@@ -1,4 +1,4 @@
-# Translation Audit
+# Translation Audit (Render-VERITAS)
 
 **面向英译中图书的本地化 AI 翻译质检工具。**
 

@@ -1,6 +1,7 @@
 import type { AlignmentRelation, AlignmentViewResponse } from "../../api/types";
 import { Badge, Card, EmptyState, Mono } from "../ui";
 import { useI18n } from "../../i18n";
+import { nodeTypeLabel, statusLabel } from "../../i18n/status";
 import { relationKind, relationTone } from "../../recovery/model";
 
 function copyText(value: string) {
@@ -33,7 +34,7 @@ function ParagraphCell({
             </button>
             <span>#{paragraph.ordinal ?? "-"}</span>
             <span>{side === "source" ? "EN" : "ZH"}</span>
-            <span>{paragraph.node_type || ""}</span>
+            <span>{paragraph.node_type ? nodeTypeLabel(paragraph.node_type, language) : ""}</span>
           </div>
           <p>{paragraph.text || (zh ? "（空段落）" : "(empty paragraph)")}</p>
         </div>
@@ -95,7 +96,7 @@ export function AlignmentContextViewer({
                   <Mono>{relation.alignment_id}</Mono>
                 </button>
                 <Badge tone={relationTone(kind)}>{kind}</Badge>
-                <Badge tone="neutral">{relation.status}</Badge>
+                <Badge tone="neutral" title={relation.status}>{statusLabel(relation.status, language)}</Badge>
                 <small>{label("置信度", "Confidence")} {Math.round((relation.confidence || 0) * 100)}%</small>
                 {isManual ? <Badge tone="warning">{label("人工保护", "Manual protected")}</Badge> : null}
                 {relation.rationale ? <small className="ta-muted">{relation.rationale}</small> : null}

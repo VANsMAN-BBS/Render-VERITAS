@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
-import type { Project, Provider } from "../api/types";
+import type { Issue, Project, Provider, ReportDataset, Run } from "../api/types";
 import { useI18n } from "../i18n";
+import { originLabel, relationTypeLabel, statusLabel } from "../i18n/status";
+import { issueParagraphIds, parseParagraphIds, resultsIssueLink } from "../issueLinks";
+import { HighlightedText } from "../components/HighlightedText";
+import { useAppStore } from "../store/appStore";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Mono, PageHeader } from "../components/ui";
 
 type Relation = {
@@ -60,11 +64,22 @@ function relationTone(type: string) {
 
 export function AlignmentEditorPage() {
   const { projectId = "" } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const linkedChapter = searchParams.get("chapter") || "";
+  const linkedRunId = searchParams.get("run") || "";
+  const linkedIssueId = searchParams.get("issue") || "";
+  const linkedSourceParam = searchParams.get("source");
+  const linkedTargetParam = searchParams.get("target");
+  const linkedSource = useMemo(() => parseParagraphIds(linkedSourceParam), [linkedSourceParam]);
+  const linkedTarget = useMemo(() => parseParagraphIds(linkedTargetParam), [linkedTargetParam]);
   const { language, formatNumber } = useI18n();
   const zh = language === "zh-CN";
   const label = (z: string, e: string) => (zh ? z : e);
   const queryClient = useQueryClient();
-  const [chapterId, setChapterId] = useState("");
+  const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
+  const [chapterId, setChapterId] = useState(linkedChapter);
+  const relationRefs = useRef(new Map<string, HTMLDivElement>());
   const [statusFilter, setStatusFilter] = useState("");
   const [originFilter, setOriginFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -81,6 +96,7 @@ export function AlignmentEditorPage() {
   const [scopeMode, setScopeMode] = useState<"chapter" | "selected" | "unresolved" | "low">("chapter");
   const [suggestionTaskId, setSuggestionTaskId] = useState("");
   const [message, setMessage] = useState("");
+  const [readerLocateFailed, setReaderLocateFailed] = useState(false);
 
   const project = useQuery({
     queryKey: ["project", projectId],
@@ -88,6 +104,12 @@ export function AlignmentEditorPage() {
     enabled: Boolean(projectId),
   });
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api<Provider[]>("/api/providers") });
+  const projectRuns = useQuery({
+    queryKey: ["runs", projectId],
+    queryFn: () => api<Run[]>(`/api/projects/${projectId}/runs`),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
   useEffect(() => {
     if (!providerId && providers.data?.length) setProviderId(providers.data[0].provider_id);
   }, [providerId, providers.data]);
@@ -111,6 +133,24 @@ export function AlignmentEditorPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+  const runChoices = Array.isArray(projectRuns.data) ? projectRuns.data : [];
+  const effectiveChapterId = chapterId || view.data?.chapter_id || "";
+  const defaultRun = useMemo(() => {
+    const candidates = runChoices.filter((item) => !effectiveChapterId || item.chapter_id === effectiveChapterId);
+    const sorted = [...candidates].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    return sorted.find((item) => (item.issue_count || 0) > 0) || sorted[0] || null;
+  }, [runChoices, effectiveChapterId]);
+  const linkedRun = runChoices.find((item) => item.run_id === linkedRunId);
+  const linkedRunMatchesChapter =
+    !runChoices.length || Boolean(linkedRun && (!effectiveChapterId || linkedRun.chapter_id === effectiveChapterId));
+  const deepLinkActive = Boolean(
+    linkedRunId &&
+    linkedRunMatchesChapter &&
+    (!linkedChapter || linkedChapter === effectiveChapterId),
+  );
+  const effectiveRunId = (linkedRunMatchesChapter ? linkedRunId : "") || defaultRun?.run_id || "";
+  const focusSource = deepLinkActive ? linkedSource : [];
+  const focusTarget = deepLinkActive ? linkedTarget : [];
   const allView = useQuery({
     queryKey: ["alignment-view-all", projectId, chapterId],
     queryFn: () => {
@@ -141,6 +181,19 @@ export function AlignmentEditorPage() {
     enabled: Boolean(projectId && suggestionTaskId),
     retry: false,
   });
+  const linkedReport = useQuery({
+    queryKey: ["report-dataset", projectId, effectiveRunId],
+    queryFn: () => api<ReportDataset>(`/api/projects/${projectId}/runs/${effectiveRunId}/report-dataset`),
+    enabled: Boolean(projectId && effectiveRunId),
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (projectId) setCurrentProjectId(projectId);
+  }, [projectId, setCurrentProjectId]);
+  useEffect(() => {
+    if (linkedChapter) setChapterId(linkedChapter);
+  }, [linkedChapter]);
 
   useEffect(() => {
     if (!chapterId && view.data?.chapter_id) setChapterId(view.data.chapter_id);
@@ -182,7 +235,7 @@ export function AlignmentEditorPage() {
       return api<any>(`/api/projects/${projectId}/alignment/ai/realign`, { method: "POST", body: JSON.stringify(body) });
     },
     onSuccess: (data) => {
-      setMessage(label(`已规划 ${data.task_count} 个局部 AI 任务`, `Planned ${data.task_count} scoped AI task(s)`));
+      setMessage(label(`已规划 ${data.task_count} 个局部 AI 任务`, `Planned ${data.task_count} scoped AI ${data.task_count === 1 ? "task" : "tasks"}`));
       queryClient.invalidateQueries({ queryKey: ["alignment-realign", projectId] });
     },
   });
@@ -216,6 +269,87 @@ export function AlignmentEditorPage() {
     for (const relation of allView.data?.relations || []) for (const paragraph of relation.target_paragraphs) map.set(paragraph.paragraph_id, paragraph);
     return [...map.values()];
   }, [allView.data?.relations]);
+  const linkedIssues = useMemo(
+    () => {
+      const chapterIds = new Set<string>([
+        chapterId,
+        view.data?.chapter_id || "",
+        ...(view.data?.chapter.source_chapter_ids || []),
+        ...(view.data?.chapter.target_chapter_ids || []),
+      ].filter(Boolean));
+      return (linkedReport.data?.issues || []).filter(
+        (issue) => chapterIds.size === 0 || chapterIds.has(issue.chapter_id),
+      );
+    },
+    [linkedReport.data?.issues, chapterId, view.data?.chapter_id, view.data?.chapter.source_chapter_ids, view.data?.chapter.target_chapter_ids],
+  );
+  const activeLinkedIssue = useMemo(
+    () => (deepLinkActive ? linkedIssues.find((issue) => issue.issue_id === linkedIssueId) || null : null),
+    [deepLinkActive, linkedIssues, linkedIssueId],
+  );
+  const issueParagraphMap = useMemo(() => {
+    const map = new Map<string, Issue[]>();
+    for (const issue of linkedIssues) {
+      const ids = issueParagraphIds(issue);
+      for (const paragraphId of [...ids.source, ...ids.target]) {
+        const list = map.get(paragraphId) || [];
+        list.push(issue);
+        map.set(paragraphId, list);
+      }
+    }
+    return map;
+  }, [linkedIssues]);
+  const activeSourceIds = useMemo(() => {
+    const ids = new Set(focusSource);
+    if (activeLinkedIssue) for (const paragraphId of issueParagraphIds(activeLinkedIssue).source) ids.add(paragraphId);
+    return ids;
+  }, [focusSource, activeLinkedIssue]);
+  const activeTargetIds = useMemo(() => {
+    const ids = new Set(focusTarget);
+    if (activeLinkedIssue) for (const paragraphId of issueParagraphIds(activeLinkedIssue).target) ids.add(paragraphId);
+    return ids;
+  }, [focusTarget, activeLinkedIssue]);
+  const linkedParagraphIds = useMemo(() => new Set([...activeSourceIds, ...activeTargetIds]), [activeSourceIds, activeTargetIds]);
+
+  useEffect(() => {
+    if (!view.data || linkedParagraphIds.size === 0) {
+      setReaderLocateFailed(false);
+      return;
+    }
+    const relations = allView.data?.relations?.length ? allView.data.relations : view.data.relations;
+    const index = relations.findIndex(
+      (relation) =>
+        relation.source_paragraphs.some((paragraph) => linkedParagraphIds.has(paragraph.paragraph_id)) ||
+        relation.target_paragraphs.some((paragraph) => linkedParagraphIds.has(paragraph.paragraph_id)),
+    );
+    if (index < 0) {
+      setReaderLocateFailed(true);
+      return;
+    }
+    setReaderLocateFailed(false);
+    const targetOffset = Math.floor(index / 50) * 50;
+    if (targetOffset !== offset) {
+      setOffset(targetOffset);
+      return;
+    }
+    const relation = relations[index];
+    setSelectedId(relation.alignment_id);
+    const element = relationRefs.current.get(relation.alignment_id);
+    if (element && typeof element.scrollIntoView === "function") {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [allView.data?.relations, view.data, offset, linkedParagraphIds]);
+
+  const quoteFor = (paragraphId: string, side: "source" | "target") => {
+    const quotes: string[] = [];
+    for (const issue of issueParagraphMap.get(paragraphId) || []) {
+      const evidence = side === "source" ? issue.source_evidence || [] : issue.target_evidence || [];
+      for (const item of evidence) {
+        if (item.paragraph_id === paragraphId && item.quote) quotes.push(item.quote);
+      }
+    }
+    return quotes;
+  };
   const stats = view.data?.stats || {};
   const canPrev = (view.data?.offset || 0) > 0;
   const canNext = Boolean(view.data?.has_more);
@@ -241,11 +375,11 @@ export function AlignmentEditorPage() {
         <Badge tone="accent">{label("多对一", "N→1")} {formatNumber(stats.many_to_one || 0)}</Badge>
         <Badge tone="danger">{label("未匹配原文", "Unmatched source")} {formatNumber(stats.unmatched_source || 0)}</Badge>
         <Badge tone="danger">{label("未匹配译文", "Unmatched target")} {formatNumber(stats.unmatched_target || 0)}</Badge>
-        <Badge tone="warning">{label("UNRESOLVED", "UNRESOLVED")} {formatNumber(stats.unresolved || 0)}</Badge>
+        <Badge tone="warning">{label("待确认", "Pending review")} {formatNumber(stats.unresolved || 0)}</Badge>
         <Badge tone="warning">{label("人工锁定", "Manual locked")} {formatNumber(stats.manual || 0)}</Badge>
       </div>
       <Card title={label("章节与筛选", "Chapter and filters")}>
-        <div className="ta-form">
+        <div className="ta-form-grid ta-alignment-filter-grid">
           <Field label={label("章节", "Chapter")}>
             <select value={chapterId} onChange={(event) => setChapterId(event.target.value)}>
               {(view.data.chapters || []).map((chapter) => (
@@ -258,13 +392,13 @@ export function AlignmentEditorPage() {
           <Field label={label("状态", "Status")}>
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               <option value="">{label("全部", "All")}</option>
-              {["HIGH", "MEDIUM", "LOW", "UNRESOLVED", "UNMATCHED_SOURCE", "UNMATCHED_TARGET"].map((value) => <option key={value} value={value}>{value}</option>)}
+              {["HIGH", "MEDIUM", "LOW", "UNRESOLVED", "UNMATCHED_SOURCE", "UNMATCHED_TARGET"].map((value) => <option key={value} value={value} title={value}>{statusLabel(value, language)}</option>)}
             </select>
           </Field>
           <Field label={label("来源", "Origin")}>
             <select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}>
               <option value="">{label("全部", "All")}</option>
-              {["RULE", "AI", "MANUAL", "AI_ACCEPTED"].map((value) => <option key={value} value={value}>{value}</option>)}
+              {["RULE", "AI", "MANUAL", "AI_ACCEPTED"].map((value) => <option key={value} value={value} title={value}>{originLabel(value, language)}</option>)}
             </select>
           </Field>
           <Field label={label("搜索", "Search")}>
@@ -273,7 +407,7 @@ export function AlignmentEditorPage() {
         </div>
         <div className="ta-form-actions">
           <label className="ta-check-row"><input type="checkbox" checked={unmatchedOnly} onChange={(event) => setUnmatchedOnly(event.target.checked)} /> {label("仅未匹配", "Unmatched only")}</label>
-          <label className="ta-check-row"><input type="checkbox" checked={unresolvedOnly} onChange={(event) => setUnresolvedOnly(event.target.checked)} /> {label("仅 UNRESOLVED", "UNRESOLVED only")}</label>
+          <label className="ta-check-row"><input type="checkbox" checked={unresolvedOnly} onChange={(event) => setUnresolvedOnly(event.target.checked)} /> {label("仅待确认", "Pending only")}</label>
           <label className="ta-check-row"><input type="checkbox" checked={manualOnly} onChange={(event) => setManualOnly(event.target.checked)} /> {label("仅人工锁定", "Manual locked")}</label>
           <label className="ta-check-row"><input type="checkbox" checked={aiOnly} onChange={(event) => setAiOnly(event.target.checked)} /> {label("仅 AI", "AI only")}</label>
           <Button variant="ghost" onClick={() => { setStatusFilter(""); setOriginFilter(""); setQuery(""); setUnmatchedOnly(false); setUnresolvedOnly(false); setManualOnly(false); setAiOnly(false); }}>{label("清除筛选", "Clear filters")}</Button>
@@ -285,7 +419,8 @@ export function AlignmentEditorPage() {
       {undo.error ? <ErrorState message={(undo.error as Error).message} /> : null}
 
       <Card
-        title={`${label("对齐关系", "Relations")} · ${formatNumber(view.data.total)}`}
+        className="ta-reader-card"
+        title={`${label("对照阅读", "Bilingual reader")}（${formatNumber(view.data.total)}）`}
         actions={
           <div className="ta-form-actions">
             <Button variant="secondary" disabled={!canPrev} onClick={() => setOffset(Math.max(0, offset - 50))}>{label("上一页", "Prev")}</Button>
@@ -294,59 +429,134 @@ export function AlignmentEditorPage() {
           </div>
         }
       >
+        {effectiveRunId && (linkedIssues.length > 0 || activeLinkedIssue) ? (
+          <div className={`ta-reader-banner ${activeLinkedIssue && linkedParagraphIds.size && !readerLocateFailed ? "ta-reader-banner-info" : activeLinkedIssue ? "ta-reader-banner-warning" : "ta-reader-banner-info"}`}>
+            <div>
+              <strong>
+                {activeLinkedIssue && linkedParagraphIds.size && !readerLocateFailed
+                  ? `${label("已定位", "Located")}：${activeLinkedIssue.issue_id}`
+                  : activeLinkedIssue
+                    ? label("已找到问题，但未定位到对应对齐段落", "Issue found but its alignment paragraph could not be located")
+                    : deepLinkActive && linkedIssueId
+                      ? label("未找到该问题段落，已显示本章全部关联高亮", "Issue paragraph not found; showing all linked highlights in this chapter")
+                      : label(`已加载 ${linkedIssues.length} 条关联质检`, `${linkedIssues.length} linked issue(s) loaded`)}
+              </strong>
+              <small>
+                {label("章节", "Chapter")} {chapterId || "—"} · {label("任务", "Run")} {effectiveRunId}
+                {activeLinkedIssue ? ` · ${label("严重程度", "Severity")} ${activeLinkedIssue.severity} · ${Math.round(activeLinkedIssue.confidence * 100)}%` : ""}
+              </small>
+            </div>
+            <div className="ta-form-actions">
+              <Link
+                className="ta-button ta-button-secondary ta-button-compact"
+                to={activeLinkedIssue ? resultsIssueLink(projectId, effectiveRunId, activeLinkedIssue.issue_id) : `/results/${projectId}/${effectiveRunId}`}
+              >
+                {activeLinkedIssue ? label("查看问题", "Open issue") : label("查看质检结果", "Open results")}
+              </Link>
+            </div>
+          </div>
+        ) : null}
+        <div className="ta-reader-toolbar">
+          <div className="ta-reader-stats">
+            <strong>{view.data.chapter.source_title || chapterId || "—"}</strong>
+            <span>{formatNumber(view.data.total)} {label("组", "groups")}</span>
+            {linkedIssues.length ? <span>{formatNumber(linkedIssues.length)} {label("个问题", "issues")}</span> : null}
+          </div>
+          {selected ? (
+            <div className="ta-reader-selection">
+              <Mono title={selected.alignment_id}>{selected.alignment_id}</Mono>
+              <Badge tone={relationTone(selected.relation_type)} title={selected.relation_type}>{relationTypeLabel(selected.relation_type, language)}</Badge>
+              <Badge tone={originTone(selected.origin)} title={selected.origin}>{originLabel(selected.origin, language)}</Badge>
+              <Badge tone={selected.status === "HIGH" ? "success" : selected.status === "LOW" || selected.status === "UNRESOLVED" ? "warning" : "neutral"} title={selected.status}>{statusLabel(selected.status, language)}</Badge>
+              <span className="ta-reader-confidence">{Math.round((selected.confidence || 0) * 100)}%</span>
+              {selected.locked ? <Badge tone="warning">{label("锁定", "locked")}</Badge> : null}
+              <div className="ta-reader-actions">
+                <Button variant="secondary" onClick={() => change.mutate({ action: "unlink", chapter_id: view.data.chapter_id, alignment_id: selected.alignment_id, note })}>{label("解除关系", "Unlink")}</Button>
+                <Button variant="secondary" onClick={() => change.mutate({ action: "mark_unmatched", chapter_id: view.data.chapter_id, alignment_id: selected.alignment_id, note })}>{label("标记未匹配", "Mark unmatched")}</Button>
+                <Button variant="secondary" onClick={() => change.mutate({ action: "mark_unresolved", chapter_id: view.data.chapter_id, alignment_id: selected.alignment_id, note })}>{label("标记待确认", "Mark pending")}</Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <div className="ta-reader-columns-head">
+          <span>{label("原文", "Source")}</span>
+          <span>{label("译文", "Target")}</span>
+        </div>
         {view.data.relations.length === 0 ? <EmptyState title={label("没有匹配的关系", "No matching relations")} /> : (
-          <div className="ta-alignment-list">
+          <div className="ta-reader-list">
             {view.data.relations.map((relation) => {
               const active = selectedId === relation.alignment_id;
+              const renderParagraph = (paragraph: Relation["source_paragraphs"][number], side: "source" | "target") => {
+                const issues = issueParagraphMap.get(paragraph.paragraph_id) || [];
+                const isLinked = issues.length > 0;
+                const isActive = (side === "source" ? activeSourceIds : activeTargetIds).has(paragraph.paragraph_id);
+                const quotes = quoteFor(paragraph.paragraph_id, side);
+                const firstIssue = issues[0];
+                const nodeType = (paragraph.node_type || "BODY_PARAGRAPH").toUpperCase();
+                const openIssue = () => {
+                  setSelectedId(relation.alignment_id);
+                  if (effectiveRunId && firstIssue) {
+                    navigate(resultsIssueLink(projectId, effectiveRunId, firstIssue.issue_id));
+                  }
+                };
+                const content = <HighlightedText text={paragraph.text} quotes={quotes} />;
+                const body = nodeType === "CHAPTER_TITLE"
+                  ? <h2>{content}</h2>
+                  : nodeType === "SECTION_HEADING"
+                    ? <h3>{content}</h3>
+                    : nodeType === "BLOCKQUOTE"
+                      ? <blockquote>{content}</blockquote>
+                      : nodeType === "LIST_ITEM"
+                        ? <p className="ta-reader-list-item"><span className="ta-reader-list-marker" aria-hidden="true">•</span>{content}</p>
+                        : nodeType === "POETRY"
+                          ? <p className="ta-reader-poetry">{content}</p>
+                          : <p>{content}</p>;
+                return (
+                  <div
+                    key={paragraph.paragraph_id}
+                    className={`ta-reader-paragraph node-${nodeType.toLowerCase()} ${isLinked ? "issue-linked" : ""} ${isActive ? "active" : ""}`}
+                    title={isLinked ? issues.map((issue) => issue.issue_id).join(", ") : paragraph.paragraph_id}
+                    data-paragraph-id={paragraph.paragraph_id}
+                    role={isLinked ? "button" : undefined}
+                    tabIndex={isLinked ? 0 : undefined}
+                    aria-label={isLinked ? `${paragraph.paragraph_id}: ${issues.map((issue) => issue.issue_id).join(", ")}` : paragraph.paragraph_id}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if ((window.getSelection()?.toString() || "").trim()) return;
+                      if (isLinked) openIssue();
+                      else setSelectedId(relation.alignment_id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (isLinked && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        openIssue();
+                      }
+                    }}
+                  >
+                    {body}
+                  </div>
+                );
+              };
               return (
                 <div
                   key={relation.alignment_id}
-                  className={`ta-alignment-row ${active ? "active" : ""}`}
+                  ref={(element) => {
+                    if (element) relationRefs.current.set(relation.alignment_id, element);
+                    else relationRefs.current.delete(relation.alignment_id);
+                  }}
+                  className={`ta-reader-relation ${active ? "active" : ""}`}
                   onClick={() => setSelectedId(relation.alignment_id)}
                 >
-                  <div className="ta-alignment-meta">
-                    <Mono>{relation.alignment_id}</Mono>
-                    <Badge tone={relationTone(relation.relation_type)}>{relation.relation_type}</Badge>
-                    <Badge tone={originTone(relation.origin)}>{relation.origin}</Badge>
-                    <Badge tone={relation.status === "HIGH" ? "success" : relation.status === "LOW" || relation.status === "UNRESOLVED" ? "warning" : "neutral"}>{relation.status}</Badge>
-                    <span className="ta-muted">{Math.round((relation.confidence || 0) * 100)}%</span>
-                    {relation.locked ? <Badge tone="warning">{label("锁定", "locked")}</Badge> : null}
-                  </div>
-                  <div className="ta-alignment-panes">
-                    <div className="ta-alignment-pane source">
-                      <small>{label("原文", "Source")}</small>
-                      {relation.source_paragraphs.length === 0 ? <p className="ta-muted">—</p> : relation.source_paragraphs.map((paragraph) => (
-                        <div key={paragraph.paragraph_id} className="ta-alignment-paragraph">
-                          <Mono>{paragraph.paragraph_id}</Mono>
-                          <p>{paragraph.text}</p>
-                        </div>
-                      ))}
+                  <div className="ta-reader-panes">
+                    <div className="ta-reader-pane source">
+                      <span className="ta-reader-pane-label">{label("原文", "Source")}</span>
+                      {relation.source_paragraphs.length === 0 ? <p className="ta-muted">—</p> : relation.source_paragraphs.map((paragraph) => renderParagraph(paragraph, "source"))}
                     </div>
-                    <div className="ta-alignment-pane target">
-                      <small>{label("译文", "Target")}</small>
-                      {relation.target_paragraphs.length === 0 ? <p className="ta-muted">—</p> : relation.target_paragraphs.map((paragraph) => (
-                        <div key={paragraph.paragraph_id} className="ta-alignment-paragraph">
-                          <Mono>{paragraph.paragraph_id}</Mono>
-                          <p>{paragraph.text}</p>
-                        </div>
-                      ))}
+                    <div className="ta-reader-pane target">
+                      <span className="ta-reader-pane-label">{label("译文", "Target")}</span>
+                      {relation.target_paragraphs.length === 0 ? <p className="ta-muted">—</p> : relation.target_paragraphs.map((paragraph) => renderParagraph(paragraph, "target"))}
                     </div>
                   </div>
-                  {active ? (
-                    <div className="ta-form-actions" onClick={(event) => event.stopPropagation()}>
-                      <Button variant="secondary" onClick={() => change.mutate({ action: "unlink", chapter_id: view.data.chapter_id, alignment_id: relation.alignment_id, note })}>{label("解除关系", "Unlink")}</Button>
-                      <Button variant="secondary" onClick={() => change.mutate({ action: "mark_unmatched", chapter_id: view.data.chapter_id, alignment_id: relation.alignment_id, note })}>{label("标记未匹配", "Mark unmatched")}</Button>
-                      <Button variant="secondary" onClick={() => change.mutate({ action: "mark_unresolved", chapter_id: view.data.chapter_id, alignment_id: relation.alignment_id, note })}>{label("标记 UNRESOLVED", "Mark UNRESOLVED")}</Button>
-                    </div>
-                  ) : null}
-                  {active ? (
-                    <div className="ta-muted">
-                      <small>
-                        {relation.chapter_mapping_id || "—"} · {relation.extraction_set_id || "—"} ·{" "}
-                        {relation.source_extraction_version_id || "—"} → {relation.target_extraction_version_id || "—"}
-                      </small>
-                    </div>
-                  ) : null}
                 </div>
               );
             })}
@@ -427,7 +637,7 @@ export function AlignmentEditorPage() {
             <select value={scopeMode} onChange={(event) => setScopeMode(event.target.value as any)}>
               <option value="chapter">{label("当前章节", "Current chapter")}</option>
               <option value="selected">{label("当前选中关系", "Selected relation")}</option>
-              <option value="unresolved">{label("当前筛选的 UNRESOLVED", "Filtered UNRESOLVED")}</option>
+              <option value="unresolved">{label("当前筛选的待确认项", "Filtered pending items")}</option>
               <option value="low">{label("当前筛选的低置信度", "Filtered low confidence")}</option>
             </select>
           </Field>
@@ -445,10 +655,10 @@ export function AlignmentEditorPage() {
         {runRealign.error ? <ErrorState message={(runRealign.error as Error).message} /> : null}
         {realignStatus.data?.task_count ? (
           <div className="ta-kv-list">
-            <div className="ta-kv"><span>{label("状态", "Status")}</span><strong>{realignStatus.data.status}</strong></div>
+            <div className="ta-kv"><span>{label("状态", "Status")}</span><strong title={realignStatus.data.status}>{statusLabel(realignStatus.data.status, language)}</strong></div>
             <div className="ta-kv"><span>{label("任务数", "Tasks")}</span><strong>{formatNumber(realignStatus.data.task_count)}</strong></div>
             <div className="ta-kv"><span>{label("候选组", "Candidate groups")}</span><strong>{formatNumber(realignStatus.data.candidate_group_count || 0)}</strong></div>
-            <div className="ta-kv"><span>{label("实际 Usage", "Actual usage")}</span><strong>{realignStatus.data.usage?.usage_available ? `${formatNumber(realignStatus.data.usage.input_tokens)} / ${formatNumber(realignStatus.data.usage.output_tokens)}` : "unavailable"}</strong></div>
+            <div className="ta-kv"><span>{label("实际用量", "Actual usage")}</span><strong>{realignStatus.data.usage?.usage_available ? `${formatNumber(realignStatus.data.usage.input_tokens)} / ${formatNumber(realignStatus.data.usage.output_tokens)}` : label("不可用", "unavailable")}</strong></div>
           </div>
         ) : null}
         {realignStatus.data?.tasks?.length ? (
@@ -460,7 +670,7 @@ export function AlignmentEditorPage() {
                   <tr key={task.task_id}>
                     <td><Mono>{task.task_id}</Mono></td>
                     <td>{task.chapter_id}</td>
-                    <td><Badge tone={task.status === "SUCCEEDED" ? "success" : task.status === "FAILED" ? "danger" : "accent"}>{task.status}</Badge>{task.error ? <div className="ta-muted">{task.error}</div> : null}</td>
+                    <td><Badge tone={task.status === "SUCCEEDED" ? "success" : task.status === "FAILED" ? "danger" : "accent"} title={task.status}>{statusLabel(task.status, language)}</Badge>{task.error ? <div className="ta-muted">{task.error}</div> : null}</td>
                     <td>{task.status === "SUCCEEDED" ? <Button variant="secondary" onClick={() => setSuggestionTaskId(task.task_id)}>{label("查看建议", "View suggestions")}</Button> : "—"}</td>
                   </tr>
                 ))}
@@ -481,7 +691,7 @@ export function AlignmentEditorPage() {
                   <div key={item.alignment_id} className="ta-suggestion-row">
                     <div>
                       <Mono>{item.alignment_id}</Mono>
-                      <Badge tone="accent">{item.status}</Badge>
+                      <Badge tone="accent" title={item.status}>{statusLabel(item.status, language)}</Badge>
                       <span className="ta-muted">{Math.round((item.confidence || 0) * 100)}%</span>
                       <p>{item.rationale || "—"}</p>
                       <small>{item.source_paragraph_ids?.join(", ")} → {item.target_paragraph_ids?.join(", ")}</small>

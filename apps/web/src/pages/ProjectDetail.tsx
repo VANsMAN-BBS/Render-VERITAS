@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, upload } from "../api/client";
 import type { ChapterSummary, ExtractionResponse, FileRecord, Project, Provider, ReviewBatchSummary } from "../api/types";
 import { useI18n } from "../i18n";
+import { CONCURRENCY_OPTIONS, DEFAULT_CONCURRENCY, MAX_CONCURRENCY } from "../concurrency";
+import { statusLabel, structureTypeLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, KeyValue, Loading, Mono, PageHeader, ProgressBar, StatusBadge } from "../components/ui";
 
@@ -106,7 +108,7 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
   const { t, formatNumber } = useI18n();
   const queryClient = useQueryClient();
   const [providerId, setProviderId] = useState("");
-  const [aiConcurrency, setAiConcurrency] = useState(2);
+  const [aiConcurrency, setAiConcurrency] = useState(DEFAULT_CONCURRENCY);
   const [groupsPerWindow, setGroupsPerWindow] = useState(2);
   const providers = useQuery({ queryKey: ["providers"], queryFn: () => api<Provider[]>("/api/providers") });
   useEffect(() => {
@@ -178,7 +180,7 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
       {!aligned ? (
         <EmptyState title={t("alignment.notRun")} hint={t("alignment.run")} />
       ) : (
-        <div className="ta-kv-list">
+        <div className="ta-kv-list ta-kv-grid">
           <KeyValue label={t("alignment.chapterGroups")} value={formatNumber(data.chapter_group_count || 0)} />
           <KeyValue label={t("alignment.matchedChapterGroups")} value={formatNumber(data.matched_chapter_groups || 0)} />
           <KeyValue label={t("alignment.unmatchedSource")} value={formatNumber(data.unmatched_source_chapters || 0)} />
@@ -190,9 +192,8 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
         </div>
       )}
       {running ? <ProgressBar value={job?.chapters_total ? (job.chapters_done / job.chapters_total) * 100 : 5} /> : null}
-      <hr style={{ border: "none", borderTop: "1px solid #ddd", margin: "16px 0" }} />
+      <div className="ta-divider" />
       <h3>{t("alignment.aiTitle")}</h3>
-      <p className="ta-muted">{t("alignment.aiSubtitle")}</p>
       {!providers.data?.length ? (
         <div className="ta-callout ta-callout-warning">
           <span>{t("alignment.noProvider")}</span>
@@ -200,51 +201,63 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
         </div>
       ) : (
         <>
-          <Field label={t("alignment.provider")}>
-            <select value={providerId} onChange={(event) => setProviderId(event.target.value)}>
-              {providers.data.map((item) => (
-                <option key={item.provider_id} value={item.provider_id}>{item.name} · {item.model}</option>
-              ))}
-            </select>
-          </Field>
+          <div className="ta-ai-provider">
+            <Field label={t("alignment.provider")}>
+              <select value={providerId} onChange={(event) => setProviderId(event.target.value)}>
+                {providers.data.map((item) => (
+                  <option key={item.provider_id} value={item.provider_id}>{item.name} · {item.model}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
           {selectedProvider && !selectedProvider.has_api_key ? (
             <div className="ta-callout ta-callout-warning">
               <span>{t("alignment.noKey")}</span>
               <Link to="/providers">{t("workbench.setupProvider")}</Link>
             </div>
           ) : null}
-          <div className="ta-form-actions">
-            <Field label={t("alignment.groupsPerTask")}>
-              <select value={groupsPerWindow} onChange={(event) => setGroupsPerWindow(Number(event.target.value))}>
-                <option value={1}>1</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-              </select>
-            </Field>
-            <Field label={t("alignment.concurrency")}>
-              <select value={aiConcurrency} onChange={(event) => setAiConcurrency(Number(event.target.value))}>
-                <option value={1}>1</option>
-                <option value={2}>2</option>
-                <option value={3}>3</option>
-                <option value={4}>4</option>
-              </select>
-            </Field>
-            <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}/alignment-monitor`}>
-              {t("alignment.monitor")}
-            </Link>
-          </div>
-          <div className="ta-form-actions">
-            <Button variant="secondary" disabled={!aligned || !providerId || plan.isPending} onClick={() => plan.mutate()}>
-              {t("alignment.plan")}
-            </Button>
-            <Button disabled={!ai?.task_count || !providerId || aiBusy || runAi.isPending} onClick={() => runAi.mutate()}>
-              {t("alignment.runAi")}
-            </Button>
-            {aiBusy ? (
-              <Button variant="secondary" disabled={cancelAi.isPending} onClick={() => cancelAi.mutate()}>
-                {t("alignment.cancel")}
-              </Button>
-            ) : null}
+          <div className="ta-ai-controls">
+            <div className="ta-ai-group">
+              <span className="ta-ai-group-label">{t("alignment.executionConfig")}</span>
+              <div className="ta-ai-group-fields">
+                <Field label={t("alignment.groupsPerTask")}>
+                  <select value={groupsPerWindow} onChange={(event) => setGroupsPerWindow(Number(event.target.value))}>
+                    <option value={1}>1</option>
+                    <option value={2}>2</option>
+                    <option value={3}>3</option>
+                  </select>
+                </Field>
+                <Field label={t("alignment.concurrency")}>
+                  <select value={aiConcurrency} onChange={(event) => setAiConcurrency(Number(event.target.value))}>
+                    {CONCURRENCY_OPTIONS.map((value) => (
+                      <option key={value} value={value}>
+                        {value}{value === DEFAULT_CONCURRENCY ? `（${t("alignment.default")}）` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </div>
+            <div className="ta-ai-group ta-ai-actions">
+              <span className="ta-ai-group-label">{t("alignment.executionActions")}</span>
+              <div className="ta-form-actions">
+                <Button variant="secondary" disabled={!aligned || !providerId || plan.isPending} onClick={() => plan.mutate()}>
+                  {t("alignment.plan")}
+                </Button>
+                <Button disabled={!ai?.task_count || !providerId || aiBusy || runAi.isPending} onClick={() => runAi.mutate()}>
+                  {t("alignment.runAi")}
+                </Button>
+                {aiBusy ? (
+                  <Button variant="secondary" disabled={cancelAi.isPending} onClick={() => cancelAi.mutate()}>
+                    {t("alignment.cancel")}
+                  </Button>
+                ) : null}
+                <Link className="ta-button ta-button-ghost" to={`/projects/${projectId}/alignment-monitor`}>
+                  {t("alignment.monitor")}
+                </Link>
+                <span className="ta-ai-limit">{t("alignment.concurrencyRange", { max: MAX_CONCURRENCY })}</span>
+              </div>
+            </div>
           </div>
         </>
       )}
@@ -254,7 +267,7 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
         <div className="ta-kv-list">
           <KeyValue
             label={t("alignment.aiStatus")}
-            value={<Badge tone={ai.status === "SUCCEEDED" ? "success" : ai.status === "FAILED" ? "danger" : "accent"}>{ai.status}</Badge>}
+            value={<StatusBadge value={ai.status} />}
           />
           <KeyValue label={t("alignment.taskCount")} value={formatNumber(ai.task_count)} />
           <KeyValue label={t("alignment.estimatedTokens")} value={formatNumber(ai.estimated_input_tokens || 0)} />
@@ -262,8 +275,8 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
             label={t("alignment.usage")}
             value={
               ai.usage?.usage_available
-                ? `${formatNumber(ai.usage.input_tokens)} / ${formatNumber(ai.usage.output_tokens)} tokens`
-                : "unavailable"
+                ? `${formatNumber(ai.usage.input_tokens)} / ${formatNumber(ai.usage.output_tokens)} Token`
+                : t("common.unknown")
             }
           />
         </div>
@@ -285,9 +298,7 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
                   <td><Mono>{task.task_id}</Mono></td>
                   <td>{task.chapter_id}</td>
                   <td>
-                    <Badge tone={task.status === "SUCCEEDED" ? "success" : task.status === "FAILED" ? "danger" : "accent"}>
-                      {task.status}
-                    </Badge>
+                    <StatusBadge value={task.status} />
                     {task.error ? <div className="ta-muted">{task.error}</div> : null}
                   </td>
                   <td>{formatNumber(task.estimated_input_tokens || 0)}</td>
@@ -302,7 +313,7 @@ function AlignmentPanel({ projectId, extractionReady }: { projectId: string; ext
 }
 
 export function ProjectDetailPage() {
-  const { t, formatNumber } = useI18n();
+  const { t, language, formatNumber } = useI18n();
   const { projectId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -413,7 +424,6 @@ export function ProjectDetailPage() {
       <div id="project-tasks">
       <Card
         title={t("nav.review")}
-        actions={<Link to={`/tasks?project=${data.project_id}`}>{t("nav.review")}</Link>}
       >
         {!batches.data?.length ? (
           <EmptyState title={t("review.subtitle")} hint={t("project.openReview")} />
@@ -426,7 +436,7 @@ export function ProjectDetailPage() {
                   <div>
                     <strong>{batch.batch_id}</strong>
                     <small>
-                      {batch.phase || batch.status} · {formatNumber(batch.task_succeeded || 0)}/
+                      {statusLabel(batch.phase || batch.status, language)} · {formatNumber(batch.task_succeeded || 0)}/
                       {formatNumber(batch.task_total || batch.run_count || 0)}
                       {batch.error_summary ? ` · ${batch.error_summary}` : ""}
                     </small>
@@ -435,13 +445,13 @@ export function ProjectDetailPage() {
                     <Link to={`/batches/${data.project_id}/${batch.batch_id}`}>
                       {t("nav.review")}
                     </Link>
+                    {runId && (batch.issue_count || 0) > 0 ? (
+                      <Link to={`/results/${data.project_id}/${runId}`}>质检结果</Link>
+                    ) : null}
                     {runId ? (
                       <Link to={`/projects/${data.project_id}/ai-monitor/${runId}`}>
-                        AI Monitor
+                        执行监控
                       </Link>
-                    ) : null}
-                    {runId && (batch.issue_count || 0) > 0 ? (
-                      <Link to={`/results/${data.project_id}/${runId}`}>Results</Link>
                     ) : null}
                   </div>
                 </div>
@@ -495,7 +505,7 @@ export function ProjectDetailPage() {
                       <td>{formatNumber(chapter.paragraph_count)}</td>
                       <td>
                         <Badge tone={isFormal ? "success" : "neutral"}>
-                          {(chapter as any).structure_type || (isFormal ? "CHAPTER" : "NON_FORMAL")}
+                          {structureTypeLabel((chapter as any).structure_type || (isFormal ? "CHAPTER" : "NON_FORMAL"), language)}
                         </Badge>
                       </td>
                       <td>
@@ -534,7 +544,7 @@ export function ProjectDetailPage() {
               <tbody>
                 {(extractionVersions.data.versions as any[]).map((version) => (
                   <tr key={version.version_id}>
-                    <td>{version.side}</td>
+                    <td>{version.side === "source" ? t("results.source") : version.side === "target" ? t("results.target") : version.side}</td>
                     <td>{version.version_number}</td>
                     <td><StatusBadge value={version.status} /></td>
                     <td>{version.parser_version}</td>
@@ -563,7 +573,7 @@ export function ProjectDetailPage() {
                 {excludedStructureNodes.map((item) => (
                   <tr key={`${item.toc_node_id}-${item.path}`}>
                     <td>{item.label}</td>
-                    <td><Badge tone="neutral">{item.classification}</Badge></td>
+                    <td><Badge tone="neutral" title={item.classification}>{structureTypeLabel(item.classification, language)}</Badge></td>
                     <td><Mono>{item.path}</Mono></td>
                   </tr>
                 ))}

@@ -73,6 +73,8 @@ def test_health_is_public_and_reports_runtime_state(api) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "ok"
+    assert payload["version"] == "0.2.0"
+    assert payload["product_version"] == "0.1.0-beta.3"
     assert payload["app_db_ready"] is True
     assert payload["data_dir_writable"] is True
     assert payload["report_dataset_configured"] is True

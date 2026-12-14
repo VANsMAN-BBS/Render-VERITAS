@@ -96,10 +96,10 @@ export function RunProgressPage() {
         subtitle={`${data.chapter_id} · ${data.model} · ${data.run_id}`}
         actions={
           <>
-            <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}/ai-monitor/${runId}`}>
-              {label("AI 执行监控", "AI monitor")}
-            </Link>
             <Link className="ta-button ta-button-secondary" to={`/results/${projectId}/${runId}`}>{t("run.openResults")}</Link>
+            <Link className="ta-button ta-button-ghost" to={`/projects/${projectId}/ai-monitor/${runId}`}>
+              {label("执行监控", "AI monitor")}
+            </Link>
           </>
         }
       />
@@ -135,7 +135,7 @@ export function RunProgressPage() {
           ) : null}
           {canCancel ? <Button variant="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? t("run.cancelling") : t("run.cancel")}</Button> : null}
           {canResume ? <Button variant="secondary" disabled={resume.isPending} onClick={() => resume.mutate()}>{resume.isPending ? t("run.resuming") : t("run.resume")}</Button> : null}
-          {cancellation?.after_start ? <span className="ta-muted">{label("该 Run 已取消，需新建 Run。", "This run was cancelled; create a new run.")}</span> : null}
+          {cancellation?.after_start ? <span className="ta-muted">{label("该审校任务已取消，需新建任务。", "This run was cancelled; create a new run.")}</span> : null}
           <Link className="ta-button ta-button-ghost" to={`/logs?project_id=${projectId}&run_id=${runId}`}>{label("查看日志", "View logs")}</Link>
           <Button variant="ghost" onClick={() => download(`/api/projects/${projectId}/runs/${runId}/diagnostics.zip`, `${runId}_diagnostics.zip`)}>{label("下载诊断包", "Download diagnostics")}</Button>
           <Button variant="ghost" onClick={() => { run.refetch(); tasks.refetch(); }}>{t("run.refresh")}</Button>

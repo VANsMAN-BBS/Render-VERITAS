@@ -6,6 +6,15 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..services.concurrency import DEFAULT_CONCURRENCY, MAX_CONCURRENCY, MIN_CONCURRENCY
+
+CONCURRENCY_FIELD = Field(
+    default=DEFAULT_CONCURRENCY,
+    ge=MIN_CONCURRENCY,
+    le=MAX_CONCURRENCY,
+    strict=True,
+)
+
 
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -119,6 +128,7 @@ class ExtractionResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     version: str
+    product_version: str | None = None
     data_dir_writable: bool
     app_db_ready: bool
     report_dataset_configured: bool
@@ -252,7 +262,7 @@ class RunCreateRequest(BaseModel):
     prompt_id: str = "translation_audit.chapter_audit"
     prompt_version: str = "1.3.0"
     max_task_tokens: int = Field(default=12_000, ge=500, le=1_000_000)
-    concurrency: int = Field(default=2, ge=1, le=4)
+    concurrency: int = CONCURRENCY_FIELD
 
 
 class RunEstimateRequest(BaseModel):
@@ -349,7 +359,7 @@ class AiAlignmentRunRequest(BaseModel):
     prompt_id: str = "translation_audit.alignment"
     prompt_version: str = "1.0.0"
     max_attempts: int = Field(default=2, ge=1, le=10)
-    concurrency: int = Field(default=2, ge=1, le=4)
+    concurrency: int = CONCURRENCY_FIELD
 
 
 class AiAlignmentRetryRequest(BaseModel):
@@ -357,7 +367,7 @@ class AiAlignmentRetryRequest(BaseModel):
     prompt_id: str = "translation_audit.alignment"
     prompt_version: str = "1.0.0"
     max_attempts: int = Field(default=2, ge=1, le=10)
-    concurrency: int = Field(default=2, ge=1, le=4)
+    concurrency: int = CONCURRENCY_FIELD
 
 
 class AlignmentManualChangeRequest(BaseModel):
@@ -391,6 +401,7 @@ class AlignmentRealignRunRequest(BaseModel):
     prompt_id: str = "translation_audit.alignment"
     prompt_version: str = "1.0.0"
     max_attempts: int = Field(default=2, ge=1, le=10)
+    concurrency: int = CONCURRENCY_FIELD
 
 
 class AlignmentSuggestionActionRequest(BaseModel):
@@ -403,7 +414,7 @@ class ReviewBatchCreateRequest(BaseModel):
     prompt_id: str = "translation_audit.chapter_audit"
     prompt_version: str = "1.3.0"
     max_task_tokens: int = Field(default=12_000, ge=500, le=1_000_000)
-    concurrency: int = Field(default=2, ge=1, le=4)
+    concurrency: int = CONCURRENCY_FIELD
 
 
 class ReviewBatchEstimateRequest(BaseModel):

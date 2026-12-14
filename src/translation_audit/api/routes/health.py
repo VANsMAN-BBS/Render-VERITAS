@@ -45,6 +45,7 @@ def health(request: Request) -> HealthResponse:
     return HealthResponse(
         status="ok" if app_db_ready else "degraded",
         version=container.config.app_version,
+        product_version=container.config.product_version,
         data_dir_writable=_data_dir_writable(container.config.data_dir),
         app_db_ready=app_db_ready,
         report_dataset_configured=container.report_dataset is not None,

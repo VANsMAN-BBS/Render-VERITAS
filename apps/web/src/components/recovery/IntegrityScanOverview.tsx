@@ -1,6 +1,7 @@
 import type { RecoveryAnomaly, ScanRecord, WindowListResponse } from "../../api/types";
 import { Badge, Card, EmptyState, KeyValue, Mono, StatusBadge } from "../ui";
 import { useI18n } from "../../i18n";
+import { statusLabel } from "../../i18n/status";
 
 export function IntegrityScanOverview({
   scans,
@@ -51,7 +52,7 @@ export function IntegrityScanOverview({
         <>
           <select value={selected?.scan_id || ""} onChange={(event) => onSelect(event.target.value)} aria-label={label("选择扫描", "Select scan")}>
             {scans.map((scan) => (
-              <option key={scan.scan_id} value={scan.scan_id}>{scan.scan_id} · {scan.scan_status}</option>
+              <option key={scan.scan_id} value={scan.scan_id}>{scan.scan_id} · {statusLabel(scan.scan_status, language)}</option>
             ))}
           </select>
           <button className="ta-button ta-button-secondary" disabled={exportDisabled} onClick={onExport}>
@@ -70,16 +71,16 @@ export function IntegrityScanOverview({
             <Badge tone="accent">{label("异常窗口", "Windows")} {formatNumber(windows?.total || selected.window_count || 0)}</Badge>
           </div>
           <div className="ta-kv-grid">
-            <KeyValue label="Scan ID" value={<Mono>{selected.scan_id}</Mono>} />
-            <KeyValue label="Snapshot" value={<Mono>{selected.snapshot_id}</Mono>} />
+            <KeyValue label={label("扫描 ID", "Scan ID")} value={<Mono>{selected.scan_id}</Mono>} />
+            <KeyValue label={label("快照", "Snapshot")} value={<Mono>{selected.snapshot_id}</Mono>} />
             <KeyValue label={label("状态", "Status")} value={<StatusBadge value={selected.scan_status} />} />
             <KeyValue label={label("扫描时间", "Scanned")} value={formatDate(selected.created_at)} />
             <KeyValue label={label("语义哈希", "Semantic hash")} value={<Mono>{selected.semantic_snapshot_hash}</Mono>} />
             <KeyValue label={label("输入摘要", "Input digest")} value={<Mono>{selected.input_digest}</Mono>} />
-            <KeyValue label="Overlay" value={`v${selected.overlay_version}`} />
+            <KeyValue label={label("覆盖版本", "Overlay")} value={`v${selected.overlay_version}`} />
             <KeyValue label={label("提取集", "Extraction set")} value={<Mono>{selected.extraction_set_id}</Mono>} />
-            <KeyValue label="Source EXV" value={<Mono>{selected.source_extraction_version_id}</Mono>} />
-            <KeyValue label="Target EXV" value={<Mono>{selected.target_extraction_version_id}</Mono>} />
+            <KeyValue label={label("原文提取版本", "Source EXV")} value={<Mono>{selected.source_extraction_version_id}</Mono>} />
+            <KeyValue label={label("译文提取版本", "Target EXV")} value={<Mono>{selected.target_extraction_version_id}</Mono>} />
           </div>
           {selected.validity && !selected.validity.valid ? (
             <div className="ta-callout ta-callout-warning">
@@ -87,12 +88,6 @@ export function IntegrityScanOverview({
               {selected.validity.differences.join(", ")}
             </div>
           ) : null}
-          <p className="ta-muted">
-            {label(
-              "EXPECTED_UNRESOLVED 是预期未解决记录，不计为实际错误。",
-              "EXPECTED_UNRESOLVED records are expected and are never counted as actual errors.",
-            )}
-          </p>
         </>
       ) : null}
     </Card>

@@ -17,8 +17,10 @@ Direct parsing path:
 8. Stable chapter and paragraph IDs are assigned.
 9. Locations and hashes are persisted as JSON.
 
-EbookLib is invoked only after direct parsing as a metadata/spine cross-check. A
-disagreement becomes a warning; it does not replace direct parser output.
+EbookLib is optional and, when installed, is invoked only after direct parsing as
+a metadata/spine cross-check. A disagreement becomes a warning; it does not replace
+direct parser output. The minimal portable package does not bundle EbookLib
+(AGPLv3+); direct parsing remains authoritative and is unaffected.
 
 ## ZIP security
 

@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { api } from "../api/client";
 import type { Health, Project, Provider, Run } from "../api/types";
 import { useI18n } from "../i18n";
+import { statusLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
+import { PRODUCT_VERSION } from "../version";
 import { Badge, Loading } from "./ui";
 
 const secondaryNav = [
@@ -78,7 +80,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </nav>
         <div className="ta-sidebar-footer">
           <Badge tone={online ? "success" : "danger"}>{online ? t("topbar.online") : t("topbar.offline")}</Badge>
-          <small>{health.data?.version || "—"}</small>
+          <small>{PRODUCT_VERSION}</small>
         </div>
       </aside>
       <div className="ta-workspace">
@@ -90,7 +92,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </div>
             <div>
               <small>{t("topbar.currentRun")}</small>
-              <strong>{currentRun.data?.status || (runBelongsToProject ? lastRunId : null) || t("topbar.noRun")}</strong>
+              <strong title={currentRun.data?.status || undefined}>
+                {currentRun.data?.status
+                  ? statusLabel(currentRun.data.status, language)
+                  : runBelongsToProject
+                    ? lastRunId
+                    : t("topbar.noRun")}
+              </strong>
             </div>
           </div>
           <div className="ta-topbar-actions">

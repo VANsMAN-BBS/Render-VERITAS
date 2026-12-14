@@ -104,10 +104,25 @@ class SimilarityProvider(Protocol):
               context: dict[str, object] | None = None) -> float | None: ...
 ```
 
-No provider implementation is bundled. A user can pass one into
+The CLI similarity hook is an optional protocol; callers may pass one into
 `align_paragraphs`. Provider errors are recorded as unavailable for that candidate;
-the structural score remains usable. The provider never overrides schema, evidence
-or location checks.
+the structural score remains usable. The hook never overrides schema, evidence or
+location checks.
+
+## AI-assisted alignment in the local Web app
+
+The local Web app provides a separate AI-assisted alignment workflow for ambiguous
+candidate groups. After rule alignment, users can plan AI alignment tasks and run
+them with their configured Provider. Only the candidate groups in each task are
+sent; the whole book is not sent at once.
+
+- Suggestions are validated and stored for review; they are not silently treated
+  as manual overrides.
+- Scoped realignment and retry use the same validation and snapshot checks.
+- Alignment concurrency is configurable independently from audit concurrency:
+  default `4`, supported range `1–8`, enforced by both API validation and the
+  alignment service's bounded worker pool.
+- Actual throughput still depends on Provider capability and rate limits.
 
 ## Validation of alignment files
 

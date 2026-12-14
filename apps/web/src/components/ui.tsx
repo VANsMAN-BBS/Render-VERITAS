@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
+import { statusLabel } from "../i18n/status";
 
 export function Button({
   children,
@@ -76,28 +77,36 @@ export function PageHeader({
 }
 
 export function StatusBadge({ value }: { value?: string | null }) {
+  const { language } = useI18n();
   const normalized = (value || "UNKNOWN").toUpperCase();
   const tone =
-    normalized === "PARTIALLY_COMPLETED" || normalized === "CANCEL_REQUESTED"
+    normalized === "PARTIALLY_COMPLETED" || normalized === "CANCEL_REQUESTED" || normalized === "COMPLETED_WITH_ERRORS"
       ? "warning"
       : normalized.includes("COMPLETE") || normalized.includes("SUCCEEDED") || normalized === "EXTRACTED"
         ? "success"
         : normalized.includes("FAILED") || normalized.includes("CANCELLED") || normalized.includes("ERROR")
           ? "danger"
           : normalized.includes("RUNNING") || normalized.includes("QUEUED") || normalized.includes("RETRY")
+            || normalized === "STALE" || normalized === "NEEDS_REPLAN"
             ? "warning"
             : "neutral";
-  return <span className={`ta-badge ta-badge-${tone}`}>{value || "—"}</span>;
+  return (
+    <span className={`ta-badge ta-badge-${tone}`} title={value || undefined}>
+      {statusLabel(value, language)}
+    </span>
+  );
 }
 
 export function Badge({
   children,
   tone = "neutral",
+  title,
 }: {
   children: ReactNode;
   tone?: "neutral" | "success" | "warning" | "danger" | "accent";
+  title?: string;
 }) {
-  return <span className={`ta-badge ta-badge-${tone}`}>{children}</span>;
+  return <span className={`ta-badge ta-badge-${tone}`} title={title}>{children}</span>;
 }
 
 export function Loading({ label }: { label?: string }) {
@@ -183,6 +192,6 @@ export function KeyValue({ label, value }: { label: string; value: ReactNode }) 
   );
 }
 
-export function Mono({ children }: { children: ReactNode }) {
-  return <code className="ta-mono">{children}</code>;
+export function Mono({ children, title }: { children: ReactNode; title?: string }) {
+  return <code className="ta-mono" title={title}>{children}</code>;
 }

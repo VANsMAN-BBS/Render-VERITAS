@@ -56,10 +56,10 @@ export function RecoveryTaskPanel({
           <table className="ta-table">
             <thead>
               <tr>
-                <th>Task</th>
+                <th>{label("任务", "Task")}</th>
                 <th>{label("层级", "Level")}</th>
                 <th>{label("状态", "Status")}</th>
-                <th>Attempts</th>
+                <th>{label("尝试次数", "Attempts")}</th>
                 <th>{label("建议", "Suggestions")}</th>
                 <th>{label("候选", "Candidates")}</th>
                 <th>{label("创建时间", "Created")}</th>
@@ -88,7 +88,7 @@ export function RecoveryTaskPanel({
       {selected ? (
         <Card title={label("任务详情与建议", "Task detail and suggestions")}>
           <div className="ta-kv-grid">
-            <KeyValue label="Task ID" value={<Mono>{selected.task_id}</Mono>} />
+            <KeyValue label={label("任务 ID", "Task ID")} value={<Mono>{selected.task_id}</Mono>} />
             <KeyValue label={label("搜索层级", "Search level")} value={selected.search_level} />
             <KeyValue label={label("输入 Hash", "Input hash")} value={<Mono>{selected.input_hash}</Mono>} />
             <KeyValue label="Provider / Model" value={`${selected.provider_id} / ${selected.model_id}`} />
@@ -158,7 +158,7 @@ export function RecoveryTaskPanel({
                   <KeyValue label="Provider" value={attempt.provider_id} />
                   <KeyValue label="Model" value={attempt.model_id} />
                   <KeyValue label="Attempt" value={String(attempt.attempt_number)} />
-                  <KeyValue label="Validation" value={attempt.validation_status} />
+                  <KeyValue label={label("校验状态", "Validation")} value={<StatusBadge value={attempt.validation_status} />} />
                   <KeyValue label="Usage available" value={attempt.usage_available ? label("是", "Yes") : label("否", "No")} />
                   <KeyValue label="Response path" value={<Mono>{attempt.response_path || "-"}</Mono>} />
                 </div>

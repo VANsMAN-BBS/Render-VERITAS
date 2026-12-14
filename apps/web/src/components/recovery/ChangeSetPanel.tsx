@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RecoveryCapability, RecoveryChangeSet } from "../../api/types";
 import { Badge, Button, Card, EmptyState, KeyValue, Mono, StatusBadge } from "../ui";
 import { useI18n } from "../../i18n";
+import { changeTypeLabel, statusLabel } from "../../i18n/status";
 import {
   canApplyChangeSet,
   canApproveChangeSet,
@@ -170,7 +171,7 @@ export function ChangeSetPanel({
                 {changesets.map((item) => (
                   <tr key={item.changeset_id} className={item.changeset_id === selected?.changeset_id ? "ta-row-active" : ""}>
                     <td><button className="ta-link-button" onClick={() => onSelect(item.changeset_id)}><Mono>{item.changeset_id}</Mono></button></td>
-                    <td>{item.change_type}</td>
+                    <td>{changeTypeLabel(item.change_type, language)}</td>
                     <td><StatusBadge value={item.status} /></td>
                     <td>{formatDate(item.created_at)}</td>
                     <td>v{item.expected_overlay_version}</td>
@@ -185,7 +186,7 @@ export function ChangeSetPanel({
       {selected ? (
         <>
           <Card
-            title={`${label("ChangeSet 详情", "ChangeSet detail")} · ${selected.status}`}
+            title={`${label("ChangeSet 详情", "ChangeSet detail")} · ${statusLabel(selected.status, language)}`}
             actions={<StatusBadge value={selected.status} />}
           >
             <div className="ta-kv-grid">

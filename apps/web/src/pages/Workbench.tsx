@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import type { Health, Project, Provider, ReviewBatchSummary } from "../api/types";
 import { useI18n } from "../i18n";
 import { useAppStore } from "../store/appStore";
-import { Badge, Button, Card, EmptyState, ErrorState, Loading, PageHeader, StatusBadge } from "../components/ui";
+import { Button, Card, EmptyState, ErrorState, Loading, PageHeader, StatusBadge } from "../components/ui";
 
 export function WorkbenchPage() {
   const { t, formatDate, formatNumber } = useI18n();
@@ -58,13 +58,13 @@ export function WorkbenchPage() {
           <Link to={`/batches/${batch.project_id}/${batch.batch_id}`}>
             {t("nav.review")}
           </Link>
+          {runId && (batch.issue_count || 0) > 0 ? (
+            <Link to={`/results/${batch.project_id}/${runId}`}>质检结果</Link>
+          ) : null}
           {runId ? (
             <Link to={`/projects/${batch.project_id}/ai-monitor/${runId}`}>
-              AI Monitor
+              执行监控
             </Link>
-          ) : null}
-          {runId && (batch.issue_count || 0) > 0 ? (
-            <Link to={`/results/${batch.project_id}/${runId}`}>Results</Link>
           ) : null}
         </div>
       </div>
@@ -116,10 +116,7 @@ export function WorkbenchPage() {
       </div>
 
       <div className="ta-two-column">
-        <Card
-          title={t("nav.review")}
-          actions={<Link to="/tasks">{t("nav.review")}</Link>}
-        >
+        <Card title={t("nav.review")}>
           {activeBatches.length === 0 && failedBatches.length === 0 ? (
             <EmptyState
               title={t("workbench.noProjects")}
@@ -160,19 +157,6 @@ export function WorkbenchPage() {
                 <StatusBadge value={project.status} />
               </button>
             ))}
-          </div>
-        </Card>
-
-        <Card title={t("workbench.systemHealth")}>
-          <div className="ta-kv-list">
-            <div className="ta-kv"><span>{t("topbar.service")}</span><Badge tone={health.data?.status === "ok" ? "success" : "danger"}>{health.data?.status || "—"}</Badge></div>
-            <div className="ta-kv"><span>{t("workbench.database")}</span><strong>{health.data?.app_db_ready ? t("common.yes") : t("common.no")}</strong></div>
-            <div className="ta-kv"><span>{t("workbench.dataset")}</span><strong>{health.data?.report_dataset_configured ? t("common.yes") : t("common.no")}</strong></div>
-            <div className="ta-kv"><span>{t("workbench.projectCount")}</span><strong>{formatNumber(health.data?.project_count ?? 0)}</strong></div>
-          </div>
-          <div className="ta-divider" />
-          <div className="ta-kv-list">
-            <div className="ta-kv"><span>{t("nav.providers")}</span><Badge tone={providerItems.length ? "success" : "warning"}>{providerItems.length ? t("workbench.providerReady") : t("workbench.providerMissing")}</Badge></div>
           </div>
         </Card>
       </div>

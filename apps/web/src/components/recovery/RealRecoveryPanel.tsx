@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Provider, RecoveryCapability, RecoveryTask } from "../../api/types";
 import { Badge, Button, Card, Field, KeyValue } from "../ui";
 import { useI18n } from "../../i18n";
+import { statusLabel } from "../../i18n/status";
 
 export function RealRecoveryPanel({
   providers,
@@ -138,7 +139,7 @@ export function RealRecoveryPanel({
         </Button>
         {realTask && realTask.task_status === "CREATED" ? (
           <Button variant="secondary" disabled={busy || !reason.trim()} onClick={() => onRunExisting(realTask.task_id, reason)}>
-            {label("运行已创建的 Task", "Run existing task")}
+            {label("运行已创建的任务", "Run existing task")}
           </Button>
         ) : null}
         {realTask && realTask.task_status === "CREATED" ? (
@@ -150,7 +151,7 @@ export function RealRecoveryPanel({
       {realTask ? (
         <div className="ta-kv-list">
           <KeyValue label="Task" value={realTask.task_id} />
-          <KeyValue label={label("状态", "Status")} value={realTask.task_status} />
+          <KeyValue label={label("状态", "Status")} value={statusLabel(realTask.task_status, language)} />
           <KeyValue label="Attempts" value={String(realTask.attempt_count)} />
           <KeyValue label="Suggestions" value={String(realTask.suggestion_count)} />
         </div>

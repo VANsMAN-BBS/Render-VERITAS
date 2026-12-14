@@ -32,6 +32,13 @@ from ..providers.service import ProviderService
 from ..utils.paths import atomic_write_json, ensure_dir, read_json
 from ..utils.text import estimate_tokens
 from .alignment_editor_service import AlignmentEditorService
+from .concurrency import (
+    DEFAULT_CONCURRENCY,
+    MAX_CONCURRENCY,
+    MIN_CONCURRENCY,
+    stored_concurrency,
+    validate_concurrency,
+)
 from .errors import ServiceError
 from .event_log import log_event
 from .extraction_service import ExtractionService
@@ -536,7 +543,7 @@ class AiAlignmentService:
         *,
         validator: AlignmentResponseValidator | None = None,
         alignment_editor: AlignmentEditorService | None = None,
-        max_concurrency: int = 4,
+        max_concurrency: int = MAX_CONCURRENCY,
     ) -> None:
         self.config = config
         self.projects = projects
@@ -548,7 +555,9 @@ class AiAlignmentService:
         self.alignment_editor = alignment_editor or AlignmentEditorService(
             config, projects, extraction, app_config
         )
-        self.max_concurrency = max(1, min(4, max_concurrency))
+        self.max_concurrency = max(
+            MIN_CONCURRENCY, min(MAX_CONCURRENCY, int(max_concurrency))
+        )
         self._lock = threading.Condition()
         self._task_lock = threading.RLock()
         self._queue: queue.Queue[tuple[str, str, str, str, str, int] | None] = queue.Queue()
@@ -557,7 +566,7 @@ class AiAlignmentService:
         self._active: set[tuple[str, str]] = set()
         self._queued: set[tuple[str, str]] = set()
         self._cancelled: set[str] = set()
-        self._effective_concurrency = 1
+        self._effective_concurrency = DEFAULT_CONCURRENCY
         self._peak_active = 0
         self._throttle_until = 0.0
 
@@ -1448,8 +1457,11 @@ class AiAlignmentService:
         prompt_id: str = "translation_audit.alignment",
         prompt_version: str = "1.0.0",
         max_attempts: int = 2,
-        concurrency: int = 2,
+        concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
+        effective_concurrency = min(
+            self.max_concurrency, validate_concurrency(concurrency)
+        )
         self.projects.get_project(project_id)
         self.recover(project_id)
         plan = self._load_scope_plan(project_id)
@@ -1460,7 +1472,7 @@ class AiAlignmentService:
             for item in plan.get("tasks", [])
             if item.get("status") in {TASK_PENDING, TASK_FAILED, TASK_INTERRUPTED}
         ]
-        plan["last_concurrency"] = max(1, min(self.max_concurrency, int(concurrency or 1)))
+        plan["last_concurrency"] = effective_concurrency
         plan["updated_at"] = utc_now()
         atomic_write_json(
             self._scope_plan_path(project_id)
@@ -1468,7 +1480,7 @@ class AiAlignmentService:
             else self._plan_path(project_id),
             plan,
         )
-        self._ensure_workers(concurrency)
+        self._ensure_workers(effective_concurrency)
         for task_id in selected:
             task = self._load_task(project_id, task_id)
             if task.get("status") in {
@@ -1574,8 +1586,8 @@ class AiAlignmentService:
             ),
             "snapshot": plan.get("snapshot"),
             "planner": plan.get("planner"),
-            "effective_concurrency": int(
-                plan.get("last_concurrency") or self._effective_concurrency
+            "effective_concurrency": stored_concurrency(
+                plan.get("last_concurrency"), default=DEFAULT_CONCURRENCY
             ),
             "current_concurrency": len(self._active),
             "peak_concurrency": self._peak_active,
@@ -1697,7 +1709,7 @@ class AiAlignmentService:
 
     # ---------------------------------------------------------------- execution
     def _ensure_workers(self, concurrency: int) -> None:
-        desired = max(1, min(self.max_concurrency, int(concurrency or 1)))
+        desired = min(self.max_concurrency, validate_concurrency(concurrency))
         with self._lock:
             self._effective_concurrency = desired
             self._stop.clear()
@@ -2460,8 +2472,11 @@ class AiAlignmentService:
         prompt_id: str = "translation_audit.alignment",
         prompt_version: str = "1.0.0",
         max_attempts: int = 2,
-        concurrency: int = 2,
+        concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
+        effective_concurrency = min(
+            self.max_concurrency, validate_concurrency(concurrency)
+        )
         self.projects.get_project(project_id)
         self.recover(project_id)
         plan = self._load_plan(project_id)
@@ -2474,7 +2489,7 @@ class AiAlignmentService:
             for item in plan.get("tasks", [])
             if item.get("status") in {TASK_PENDING, TASK_FAILED, TASK_INTERRUPTED}
         ]
-        plan["last_concurrency"] = max(1, min(self.max_concurrency, int(concurrency or 1)))
+        plan["last_concurrency"] = effective_concurrency
         plan["updated_at"] = utc_now()
         atomic_write_json(
             self._scope_plan_path(project_id)
@@ -2482,7 +2497,7 @@ class AiAlignmentService:
             else self._plan_path(project_id),
             plan,
         )
-        self._ensure_workers(concurrency)
+        self._ensure_workers(effective_concurrency)
         for task_id in selected:
             task = self._load_task(project_id, task_id)
             if task.get("status") in {
@@ -2516,8 +2531,9 @@ class AiAlignmentService:
         prompt_id: str = "translation_audit.alignment",
         prompt_version: str = "1.0.0",
         max_attempts: int = 2,
-        concurrency: int = 2,
+        concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
+        validate_concurrency(concurrency)
         task = self._load_task(project_id, task_id)
         if task.get("status") in {TASK_RUNNING, TASK_STREAMING, TASK_VALIDATING}:
             raise AiAlignmentError("task is currently running")
@@ -2642,8 +2658,8 @@ class AiAlignmentService:
             ),
             "snapshot": plan.get("snapshot"),
             "planner": plan.get("planner"),
-            "effective_concurrency": int(
-                plan.get("last_concurrency") or self._effective_concurrency
+            "effective_concurrency": stored_concurrency(
+                plan.get("last_concurrency"), default=DEFAULT_CONCURRENCY
             ),
             "current_concurrency": len(self._active),
             "peak_concurrency": self._peak_active,
@@ -2726,7 +2742,7 @@ class AiAlignmentService:
             "task_count": state.get("task_count", 0),
             "candidate_group_count": state.get("candidate_group_count", 0),
             "saved_suggestion_count": state.get("saved_suggestion_count", 0),
-            "effective_concurrency": state.get("effective_concurrency", 1),
+            "effective_concurrency": state.get("effective_concurrency", DEFAULT_CONCURRENCY),
             "current_concurrency": state.get("current_concurrency", 0),
             "peak_concurrency": state.get("peak_concurrency", 0),
             "planner": state.get("planner"),

@@ -17,6 +17,11 @@ from ..providers.errors import ProviderError, ProviderOutputTruncatedError
 from ..providers.models import ProviderUsage
 from ..providers.service import ProviderService
 from ..services.alignment_service import AlignmentService
+from ..services.concurrency import (
+    DEFAULT_CONCURRENCY,
+    stored_concurrency,
+    validate_concurrency,
+)
 from ..services.event_log import log_event
 from ..services.project_service import ProjectService
 from ..services.runtime import RuntimeConfig
@@ -110,9 +115,9 @@ class RunService:
         prompt_id: str = "translation_audit.chapter_audit",
         prompt_version: str = "1.3.0",
         max_task_tokens: int = 12_000,
-        concurrency: int = 2,
+        concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
-        effective_concurrency = max(1, min(4, int(concurrency or 2)))
+        effective_concurrency = validate_concurrency(concurrency)
         project = self.projects.get_project(project_id)
         provider = self.providers.get(provider_id)
         prompt = self.prompts.get(prompt_id, prompt_version)
@@ -1001,11 +1006,7 @@ class RunService:
 
     def _run_concurrency(self, run: dict[str, Any]) -> int:
         config = run.get("config") or {}
-        try:
-            value = int(config.get("concurrency", 1))
-        except (TypeError, ValueError):
-            value = 1
-        return max(1, min(4, value))
+        return stored_concurrency(config.get("concurrency"))
 
     def _execute_task_attempts(
         self,
@@ -1954,7 +1955,7 @@ class RunService:
                 "finished_at": run.get("finished_at"),
                 "error_message": run.get("error_message"),
                 "report_path": run.get("report_path"),
-                "concurrency": int(config.get("concurrency") or 1),
+                "concurrency": stored_concurrency(config.get("concurrency")),
                 "cancellation": manifest.get("cancellation"),
             },
             "summary": {
@@ -1965,7 +1966,7 @@ class RunService:
                 "partially_completed_tasks": partially_completed,
                 "failed_tasks": failed,
                 "cancelled_tasks": cancelled,
-                "configured_concurrency": int(config.get("concurrency") or 1),
+                "configured_concurrency": stored_concurrency(config.get("concurrency")),
                 "actual_concurrency": active,
                 "peak_concurrency": peak_concurrency,
                 "input_tokens": int(run.get("input_tokens") or 0),

@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Project, Provider } from "../api/types";
 import { useI18n } from "../i18n";
+import { CONCURRENCY_OPTIONS, DEFAULT_CONCURRENCY, MAX_CONCURRENCY } from "../concurrency";
 import { useAppStore } from "../store/appStore";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, PageHeader } from "../components/ui";
 
@@ -32,7 +33,7 @@ export function ReviewPage() {
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [promptId, setPromptId] = useState("translation_audit.chapter_audit");
   const [promptVersion, setPromptVersion] = useState("1.1.0");
-  const [concurrency, setConcurrency] = useState(2);
+  const [concurrency, setConcurrency] = useState(DEFAULT_CONCURRENCY);
 
   useEffect(() => {
     if (!projectId && projects.data?.length) setProjectId(projects.data[0].project_id);
@@ -147,13 +148,13 @@ export function ReviewPage() {
                 </select>
               </Field>
               <Field
-                label={label("并发任务", "Concurrent tasks")}
-                hint={label("默认 2；1 为单线程兼容模式，系统上限 4。实际并发还受 Provider 限制。", "Default 2; 1 is the single-task compatibility mode; system limit is 4. Actual concurrency is also provider-limited.")}
+                label={label("审校并发", "Audit concurrency")}
+                hint={label("默认 4，可选 1–8。实际并发还受 Provider 限制。", "Default 4; selectable from 1–8. Actual concurrency is also provider-limited.")}
               >
                 <select value={concurrency} onChange={(event) => setConcurrency(Number(event.target.value))}>
-                  {[1, 2, 3, 4].map((value) => (
+                  {CONCURRENCY_OPTIONS.map((value) => (
                     <option key={value} value={value}>
-                      {value}{value === 1 ? label("（兼容单线程）", " (compatible single task)") : value === 2 ? label("（默认）", " (default)") : ""}
+                      {value}{value === DEFAULT_CONCURRENCY ? label("（默认）", " (default)") : ""}
                     </option>
                   ))}
                 </select>
@@ -237,7 +238,7 @@ export function ReviewPage() {
               <div className="ta-kv"><span>{label("章节数", "Chapters")}</span><strong>{formatNumber(estimates.data?.chapter_count || 0)}</strong></div>
               <div className="ta-kv"><span>{label("预计输入 Token", "Estimated input tokens")}</span><strong>{formatNumber(estimates.data?.estimated_input_tokens || 0)}</strong></div>
               <div className="ta-kv"><span>{label("最大输出 Token", "Max output tokens")}</span><strong>{formatNumber(selectedProvider?.max_output_tokens || 0)}</strong></div>
-              <div className="ta-kv"><span>{label("并发上限", "Concurrency")}</span><strong>{concurrency} / 4</strong></div>
+              <div className="ta-kv"><span>{label("审校并发", "Audit concurrency")}</span><strong>{concurrency} / {MAX_CONCURRENCY}</strong></div>
             </div>
             <small className="ta-muted">
               {label("实际请求数等于 Task 数；并发数超过 Provider 限制时，Provider 仍可能限流或返回 429。", "Actual requests equal the task count; a provider may still rate-limit or return 429 above its own limit.")}

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { AnomalyWindow } from "../../api/types";
 import { Badge, Card, EmptyState, Mono, StatusBadge } from "../ui";
 import { useI18n } from "../../i18n";
+import { anomalyClassificationLabel, anomalyTypeLabel, statusLabel } from "../../i18n/status";
 
 export function AnomalyWindowList({
   windows,
@@ -54,14 +55,14 @@ export function AnomalyWindowList({
           <span className="ta-field-label">{label("异常类型", "Classification")}</span>
           <select value={classification} onChange={(event) => setClassification(event.target.value)}>
             <option value="">{label("全部", "All")}</option>
-            {classifications.map((value) => <option key={value} value={value}>{value}</option>)}
+            {classifications.map((value) => <option key={value} value={value} title={value}>{anomalyClassificationLabel(value, language)}</option>)}
           </select>
         </label>
         <label className="ta-field">
           <span className="ta-field-label">{label("生命周期", "Lifecycle")}</span>
           <select value={lifecycle} onChange={(event) => setLifecycle(event.target.value)}>
             <option value="">{label("全部", "All")}</option>
-            {statuses.map((value) => <option key={value} value={value}>{value}</option>)}
+            {statuses.map((value) => <option key={value} value={value} title={value}>{statusLabel(value, language)}</option>)}
           </select>
         </label>
         <label className="ta-inline-check">
@@ -76,7 +77,7 @@ export function AnomalyWindowList({
           <table className="ta-table">
             <thead>
               <tr>
-                <th>Window</th>
+                <th>{label("窗口", "Window")}</th>
                 <th>{label("章节", "Chapter")}</th>
                 <th>{label("类型", "Type")}</th>
                 <th>{label("成员", "Members")}</th>
@@ -94,7 +95,7 @@ export function AnomalyWindowList({
                     </button>
                   </td>
                   <td>{item.chapter_id || label("未知", "Unknown")}</td>
-                  <td>{item.primary_anomaly_type}</td>
+                  <td>{anomalyTypeLabel(item.primary_anomaly_type, language)}</td>
                   <td>{formatNumber(item.member_anomaly_ids.length)}</td>
                   <td><StatusBadge value={item.lifecycle_status} /></td>
                   <td>{item.protected_manual_relations.length ? <Badge tone="warning">{item.protected_manual_relations.length}</Badge> : label("无", "None")}</td>

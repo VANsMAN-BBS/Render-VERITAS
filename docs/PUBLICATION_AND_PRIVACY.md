@@ -22,7 +22,7 @@ in the local working copy.
 - Provider API keys, tokens, cookies and local provider configuration.
 - Real audit reports, full-book scans and pattern records.
 - Logs, SQLite databases, WAL/SHM files, `*.jsonl` event streams and backups.
-- Historical stage working directories (`stage*`, `.stage*`, `s16e_debug_*`).
+- Historical working directories, temporary debug folders and stage workspaces.
 - Generated artifacts under `artifacts/`.
 
 User data lives outside the repository, under `%LOCALAPPDATA%\TranslationAudit`.
@@ -36,14 +36,14 @@ The `.gitignore` file excludes, at minimum:
   `.pytest_cache/`).
 - Local data and runtime state (`workspace/`, `.userdata/`).
 - Local documentation archive (`local_archive/`).
-- Generated artifacts and stage working directories (`artifacts/`, `stage*/`,
-  `s16e_debug_*/`, `_stage29_quarantine/`).
+- Generated artifacts and development working directories (`artifacts/`,
+  temporary quarantine/debug folders, local release builds).
 - Databases, logs, event streams and backups (`*.db`, `*.sqlite`, `*.jsonl`,
   `*.log`, `*.bak`).
 - Secrets and local environment files (`.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`,
   `*.pfx`, `auth.json`).
-- Historical stage reports, audit evidence and diagnosis notes, which are kept in
-  `local_archive/` and are never published.
+- Historical development reports, audit evidence and diagnosis notes, which are
+  kept in `local_archive/` and are never published.
 
 `.gitignore` prevents new commits from including these files. It does **not** remove
 anything that may already exist in Git history. A separate history audit is required
@@ -79,16 +79,15 @@ Historical reports that contain original absolute paths remain local-only.
 - Repository: `https://github.com/VANsMAN-BBS/Render-VERITAS` (Public).
 - Default branch: `main`.
 - Initial commit: `e345564a92d67d484b5e48bc966d8dbb8bc36bdf`.
-- The Stage 33 alignment-ordering fix is included in the Stage 34 source
-  commit.
-- Tags/Releases: `v0.1.0-beta.1` exists; `v0.1.0-beta.2` is the Stage 34 update
-  release tag.
-- The published history contains the audited source commit; no real credentials,
+- Tags/Releases: `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3` are published
+  pre-releases; beta.3 is the current product version.
+- The published history contains audited source commits; no real credentials,
   user databases, books or historical run data were found in it.
 - No force push, tag overwrite or history rewrite is performed. If a real
   credential is ever found in history, rotate it and handle history separately.
-- Public visibility is not an open-source license grant. The project license
-  remains `LICENSE_CONFIRMATION_REQUIRED`.
+- Public visibility is not, by itself, a license grant. The project is licensed
+  under the GNU Affero General Public License version 3.0 (`AGPL-3.0-only`); see
+  the repository `LICENSE` file for the complete terms.
 
 ## 7. Pre-publication checklist
 
@@ -98,9 +97,9 @@ Historical reports that contain original absolute paths remain local-only.
 4. Confirm `README.md` describes only verified capabilities.
 5. Confirm Prompt 1.3.0 status is described as not live-validated.
 6. Confirm full-book scan output is described as candidate findings.
-7. Keep the license status as `LICENSE_CONFIRMATION_REQUIRED`; do not add an
-   unconfirmed license claim.
-8. Stage only the exact audited files; never add `artifacts/`, `local_archive/`,
+7. Confirm the license statement matches the repository `LICENSE` file
+   (`AGPL-3.0-only`) and do not add an unconfirmed license claim.
+8. Include only the exact audited files; never add `artifacts/`, `local_archive/`,
    databases, books, logs or the portable ZIP.
 9. Push without force; verify local and remote HEAD match.
 10. Create a new tag/release only with approval; upload only the verified portable

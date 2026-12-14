@@ -8,6 +8,7 @@ export interface SessionResponse {
 export interface Health {
   status: string;
   version: string;
+  product_version?: string | null;
   data_dir_writable: boolean;
   app_db_ready: boolean;
   report_dataset_configured: boolean;

@@ -103,7 +103,7 @@ export function BatchProgressPage() {
         </div>
         {data.retry_blocked?.length ? (
           <div className="ta-muted">
-            {label("部分 Run 需重建任务计划后重试。", "Some runs require a rebuilt task plan before retry.")}
+            {label("部分审校任务需重建任务计划后重试。", "Some runs require a rebuilt task plan before retry.")}
           </div>
         ) : null}
         {error ? <ErrorState message={(error as Error).message} /> : null}

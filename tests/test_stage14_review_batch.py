@@ -69,6 +69,8 @@ def test_review_batch_create_start_and_complete(tmp_path: Path, monkeypatch) -> 
             batch = created.json()
             assert batch["chapters_total"] == 1
             assert batch["phase"] == "CREATED"
+            assert batch["concurrency"] == 4
+            assert batch["runs"]
 
             started = client.post(
                 f"/api/projects/{env.project_id}/review-batches/{batch['batch_id']}/start",

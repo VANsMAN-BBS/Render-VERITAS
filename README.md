@@ -122,7 +122,7 @@ Stage 28 引入了针对政治与地缘语义的专项检查，包括：
 
 推荐普通用户使用 GitHub Releases 提供的 Windows x64 便携版。
 
-当前测试版本为 `v0.1.0-beta.2`（Pre-release，非稳定版）。
+当前测试版本为 `v0.1.0-beta.3`（Pre-release，非稳定版）。
 
 **[下载最新便携版](https://github.com/VANsMAN-BBS/Render-VERITAS/releases)**
 
@@ -256,7 +256,7 @@ API 凭据通过本地界面配置，并保存在本地数据目录中。项目�
 - Stage 32 已完成 GitHub 仓库初始化和首次推送。
 - Stage 33 修复了全书规则对齐中的段落分组排序缺陷：target-only 未匹配组按译文位置插入，避免译文段落序号回退。
 - Stage 34 完成公开文档收束、隐私审计和便携包更新。
-- `v0.1.0-beta.1` 已发布；当前测试发行版为 `v0.1.0-beta.2`（Pre-release）。
+- `v0.1.0-beta.1`、`v0.1.0-beta.2` 已发布；当前测试发行版为 `v0.1.0-beta.3`（Pre-release）。
 - 当前状态仍有若干事项需要进一步验证。
 
 **当前已知限制与待办事项：**
@@ -268,10 +268,10 @@ API 凭据通过本地界面配置，并保存在本地数据目录中。项目�
 - 章节边界依赖导航结构及启发式规则。
 - 默认采用严格 XML 解析，异常 HTML 恢复需要单独启用。
 - 不处理 CSS 隐藏语义、页面视觉布局及印刷分页。
-- Python 包版本为 `0.1.0`，前端/API 运行时版本为 `0.2.0`，产品发行标签为 `v0.1.0-beta.2`；三者属于不同层级，暂不强行统一。
+- Python 包版本为 `0.1.0`，前端/API 运行时版本为 `0.2.0`，产品发行标签为 `v0.1.0-beta.3`；三者属于不同层级，暂不强行统一。
 - Windows 便携版尚未进行代码签名，首次运行可能出现 SmartScreen 提示。
 - 第三方依赖的许可证声明仍建议进行法律复核。
-- License 尚未确认（`LICENSE_CONFIRMATION_REQUIRED`）。
+- 项目采用 GNU AGPL version 3.0 许可证（`AGPL-3.0-only`）。
 
 ## 测试
 
@@ -305,20 +305,20 @@ npm run build
 | [文本对齐](docs/ALIGNMENT.md) | 章节与段落对齐 |
 | [Agent 集成](docs/AGENT_INTEGRATION.md) | AI 审校任务与集成方式 |
 | [结果验证](docs/VALIDATION.md) | 结构、证据和覆盖率验证 |
-| [演示说明](docs/DEMO.md) | 项目演示 |
-| [工程验收](docs/ENGINEERING_ACCEPTANCE.md) | 工程测试与验收标准 |
 | [发布与隐私](docs/PUBLICATION_AND_PRIVACY.md) | 发布边界和隐私说明 |
 | [文档结构](docs/DOCUMENTATION_STRUCTURE.md) | 文档组织方式 |
 
 ## 许可证
 
-**License 尚未确认（`LICENSE_CONFIRMATION_REQUIRED`）。**
+**本项目采用 GNU Affero General Public License version 3.0（`AGPL-3.0-only`）。**
 
-本项目目前以 Public 仓库形式公开源代码，但公开可见不代表已经授予开源许可证授权。
+完整许可证正文见仓库根目录的 [`LICENSE`](LICENSE)。
 
-仓库中存在既有 `LICENSE` 文件，其版权归属与授权方式仍需权利人确认；Stage 34 未新增、修改或确认任何许可证。
+Copyright (c) 2026 Translation Audit Framework contributors
 
-在版权归属和授权范围确认之前，请勿默认将本项目视为 MIT、Apache-2.0、GPL 或其他许可证下发布的软件。
+AGPL-3.0 允许使用、修改和分发本软件；若将修改后的程序作为网络服务提供给用户，需要按许可证要求向这些用户提供对应的完整源代码。分发本软件或其修改版本时，请保留许可证与版权声明，并遵守许可证的源代码提供要求。
+
+第三方依赖分别适用其各自的许可证，详见依赖元数据及便携包中的第三方许可证声明。
 
 ---
 

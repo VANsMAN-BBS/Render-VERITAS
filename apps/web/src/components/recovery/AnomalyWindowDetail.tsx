@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AlignmentViewResponse, AnomalyWindow, RecoveryLifecycleEvent } from "../../api/types";
 import { Badge, Button, Card, EmptyState, Field, KeyValue, Mono, StatusBadge } from "../ui";
 import { useI18n } from "../../i18n";
+import { anomalyClassificationLabel, anomalyTypeLabel, statusLabel } from "../../i18n/status";
 import { AlignmentContextViewer } from "./AlignmentContextViewer";
 import { RecoveryEventHistory } from "./RecoveryEventHistory";
 
@@ -33,8 +34,8 @@ export function AnomalyWindowDetail({
           <KeyValue label="Window" value={<Mono>{window.window_id}</Mono>} />
           <KeyValue label="Scan" value={<Mono>{window.scan_id}</Mono>} />
           <KeyValue label={label("章节", "Chapter")} value={window.chapter_id || "-"} />
-          <KeyValue label={label("异常类型", "Anomaly type")} value={window.primary_anomaly_type} />
-          <KeyValue label={label("分类", "Classification")} value={<Badge tone="warning">{window.classification}</Badge>} />
+          <KeyValue label={label("异常类型", "Anomaly type")} value={anomalyTypeLabel(window.primary_anomaly_type, language)} />
+          <KeyValue label={label("分类", "Classification")} value={<Badge tone="warning" title={window.classification}>{anomalyClassificationLabel(window.classification, language)}</Badge>} />
           <KeyValue label={label("生命周期", "Lifecycle")} value={<StatusBadge value={window.lifecycle_status} />} />
           <KeyValue label={label("成员异常", "Member anomalies")} value={window.member_anomaly_ids.length} />
           <KeyValue label={label("人工保护关系", "Protected manual relations")} value={window.protected_manual_relations.length} />
@@ -55,7 +56,7 @@ export function AnomalyWindowDetail({
             <div className="ta-list-row" key={anomaly.anomaly_id}>
               <div>
                 <Mono>{anomaly.anomaly_id}</Mono>
-                <small>{anomaly.anomaly_type} · {anomaly.classification} · confidence {Math.round((anomaly.confidence || 0) * 100)}%</small>
+                <small>{anomalyTypeLabel(anomaly.anomaly_type, language)} · {anomalyClassificationLabel(anomaly.classification, language)} · {label("置信度", "confidence")} {Math.round((anomaly.confidence || 0) * 100)}%</small>
               </div>
               {anomaly.manual_protected ? <Badge tone="warning">{label("人工保护", "Manual protected")}</Badge> : null}
             </div>
@@ -74,7 +75,7 @@ export function AnomalyWindowDetail({
           <div className="ta-form-inline">
             <Field label={label("目标状态", "Target status")}>
               <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                {["OPEN", "DEFERRED", "DISMISSED", "CONFIRMED", "RESOLVED"].map((value) => <option key={value} value={value}>{value}</option>)}
+                {["OPEN", "DEFERRED", "DISMISSED", "CONFIRMED", "RESOLVED"].map((value) => <option key={value} value={value} title={value}>{statusLabel(value, language)}</option>)}
               </select>
             </Field>
             <Field label={label("原因", "Reason")}>

@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Health } from "../api/types";
 import { useI18n } from "../i18n";
+import { statusLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
+import { PRODUCT_VERSION } from "../version";
 import { Badge, Button, Card, Loading, PageHeader } from "../components/ui";
 
 export function SettingsPage() {
@@ -40,8 +42,8 @@ export function SettingsPage() {
       </div>
       <Card title={t("settings.about")}>
         <div className="ta-kv-list">
-          <div className="ta-kv"><span>{t("settings.version")}</span><strong>{health.data?.version || "—"}</strong></div>
-          <div className="ta-kv"><span>{t("topbar.service")}</span><strong>{health.data?.status || "—"}</strong></div>
+          <div className="ta-kv"><span>{t("settings.version")}</span><strong>{PRODUCT_VERSION}</strong></div>
+          <div className="ta-kv"><span>{t("topbar.service")}</span><strong>{statusLabel(health.data?.status, language)}</strong></div>
         </div>
       </Card>
     </>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RecoverySuggestion } from "../../api/types";
 import { Badge, Button, EmptyState, Mono } from "../ui";
 import { useI18n } from "../../i18n";
+import { changeTypeLabel, statusLabel } from "../../i18n/status";
 import { relationKind, relationTone, statusTone } from "../../recovery/model";
 
 function RelationLine({ relation }: { relation: RecoverySuggestion["suggestion"]["current_relations"][number] }) {
@@ -68,10 +69,10 @@ export function SuggestionReviewCard({
       <header>
         <div>
           <Mono>{suggestion.suggestion_id}</Mono>
-          <h4>{suggestion.hypothesis_type}</h4>
+          <h4>{changeTypeLabel(suggestion.hypothesis_type, language)}</h4>
         </div>
         <div className="ta-inline-badges">
-          <Badge tone={statusTone(suggestion.status)}>{suggestion.status}</Badge>
+          <Badge tone={statusTone(suggestion.status)} title={suggestion.status}>{statusLabel(suggestion.status, language)}</Badge>
           <Badge tone={real ? "success" : "warning"}>{real ? label("真实请求", "Real request") : "TEST_FIXTURE"}</Badge>
           <Badge tone="neutral">{label("置信度", "Confidence")} {Math.round((suggestion.semantic_confidence || 0) * 100)}%</Badge>
           <Badge tone={suggestion.program_valid ? "success" : "danger"}>
@@ -82,7 +83,7 @@ export function SuggestionReviewCard({
       <p>{body.reasoning}</p>
       <div className="ta-inline-badges">
         <Badge tone="neutral">Attempt {suggestion.attempt_id}</Badge>
-        <Badge tone="neutral">Task {suggestion.task_id}</Badge>
+        <Badge tone="neutral">{label("任务", "Task")} {suggestion.task_id}</Badge>
       </div>
       <div className="ta-divider" />
       <strong>{label("当前关系", "Current relations")}</strong>

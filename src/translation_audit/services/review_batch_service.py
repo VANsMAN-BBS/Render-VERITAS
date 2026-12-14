@@ -13,6 +13,11 @@ from typing import Any
 
 from ..audit.run_service import RunService
 from ..services.alignment_service import AlignmentService
+from ..services.concurrency import (
+    DEFAULT_CONCURRENCY,
+    stored_concurrency,
+    validate_concurrency,
+)
 from ..services.event_log import log_event
 from ..services.project_service import ProjectService
 from ..services.runtime import RuntimeConfig
@@ -113,8 +118,9 @@ class ReviewBatchService:
         prompt_id: str = "translation_audit.chapter_audit",
         prompt_version: str = "1.1.0",
         max_task_tokens: int = 12_000,
-        concurrency: int = 2,
+        concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
+        effective_concurrency = validate_concurrency(concurrency)
         self.projects.get_project(project_id)
         try:
             groups = self.alignment.list_groups(project_id)
@@ -157,7 +163,7 @@ class ReviewBatchService:
             "provider_id": provider_id,
             "prompt_id": prompt_id,
             "prompt_version": prompt_version,
-            "concurrency": max(1, min(4, int(concurrency or 2))),
+            "concurrency": effective_concurrency,
             "chapter_ids": chapters,
             "run_ids": run_ids,
             "status": "CREATED",
@@ -383,6 +389,7 @@ class ReviewBatchService:
             "provider_id": batch.get("provider_id"),
             "prompt_id": batch.get("prompt_id"),
             "prompt_version": batch.get("prompt_version"),
+            "concurrency": stored_concurrency(batch.get("concurrency")),
             "phase": phase,
             "chapters_total": len(runs),
             "chapters_completed": completed,

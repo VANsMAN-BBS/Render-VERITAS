@@ -9,6 +9,7 @@ import type {
   MonitorTaskDetail,
 } from "../api/types";
 import { useI18n } from "../i18n";
+import { eventDescription, eventTypeLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
 import { Badge, Button, Card, EmptyState, ErrorState, Loading, PageHeader, ProgressBar, StatusBadge } from "../components/ui";
 
@@ -219,12 +220,12 @@ export function AiMonitorPage() {
   return (
     <>
       <PageHeader
-        title={label("AI 执行监控", "AI execution monitor")}
+        title={label("执行监控", "AI execution monitor")}
         subtitle={run ? `${run.chapter_id} · ${run.model} · ${run.run_id}` : runId}
         actions={
           <>
             <Link className="ta-button ta-button-ghost" to={`/runs/${projectId}/${runId}`}>
-              {label("返回 Run", "Back to run")}
+              {label("返回任务", "Back to run")}
             </Link>
             <Link className="ta-button ta-button-secondary" to={`/results/${projectId}/${runId}`}>
               {label("查看结果", "Results")}
@@ -233,7 +234,7 @@ export function AiMonitorPage() {
         }
       />
       {error ? <ErrorState message={(error as Error).message} /> : null}
-      <Card title={label("Run 总览", "Run overview")}>
+      <Card title={label("任务总览", "Run overview")}>
         <div className="ta-monitor-summary">
           <div className="ta-monitor-summary-main">
             <StatusBadge value={run?.status} />
@@ -249,12 +250,12 @@ export function AiMonitorPage() {
           <div className="ta-monitor-summary-actions">
             {canCancel ? (
               <Button variant="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-                {cancel.isPending ? label("取消中…", "Cancelling…") : label("取消 Run", "Cancel run")}
+                {cancel.isPending ? label("取消中…", "Cancelling…") : label("取消任务", "Cancel run")}
               </Button>
             ) : null}
             {canResume ? (
               <Button variant="secondary" disabled={resume.isPending} onClick={() => resume.mutate()}>
-                {resume.isPending ? label("恢复中…", "Resuming…") : label("恢复 Run", "Resume run")}
+                {resume.isPending ? label("恢复中…", "Resuming…") : label("恢复任务", "Resume run")}
               </Button>
             ) : null}
             <Button variant="ghost" onClick={() => { monitor.refetch(); detail.refetch(); }}>
@@ -266,7 +267,7 @@ export function AiMonitorPage() {
       </Card>
 
       <div className="ta-monitor-layout">
-        <Card title={`${label("Task 列表", "Tasks")} · ${formatNumber(tasks.length)}`}>
+        <Card title={`${label("任务列表", "Tasks")} · ${formatNumber(tasks.length)}`}>
           <div className="ta-monitor-filters">
             {([
               ["ALL", label("全部", "All")],
@@ -289,7 +290,7 @@ export function AiMonitorPage() {
           </div>
           <div className="ta-monitor-task-list">
             {tasks.filter((task) => taskMatchesFilter(task, filter)).length === 0 ? (
-              <EmptyState title={label("没有匹配的 Task", "No matching task")} />
+              <EmptyState title={label("没有匹配的任务", "No matching task")} />
             ) : (
               tasks
                 .filter((task) => taskMatchesFilter(task, filter))
@@ -354,7 +355,7 @@ export function AiMonitorPage() {
           }
         >
           {!selectedTask ? (
-            <EmptyState title={label("选择一个 Task", "Select a task")} />
+            <EmptyState title={label("选择一个任务", "Select a task")} />
           ) : (
             <div className="ta-monitor-response">
               <div className="ta-monitor-preview-head">
@@ -362,7 +363,7 @@ export function AiMonitorPage() {
                   {previewComplete ? label("完整响应", "Complete response") : label("实时预览（未验证）", "Live preview (unverified)")}
                 </Badge>
                 <span className="ta-muted">
-                  {label("Attempt", "Attempt")} {currentAttempt?.attempt || selectedTask.attempt}
+                  {label("尝试", "Attempt")} {currentAttempt?.attempt || selectedTask.attempt}
                   {" · "}
                   {formatNumber(previewContent.length)} {label("字符", "chars")}
                 </span>
@@ -394,8 +395,12 @@ export function AiMonitorPage() {
                 ) : (
                   taskEvents.map((event) => (
                     <div key={event.sequence} className="ta-monitor-event">
-                      <Badge tone={eventTone(event.event_type)}>{event.event_type}</Badge>
-                      <span className="ta-monitor-event-message">{event.message}</span>
+                      <Badge tone={eventTone(event.event_type)} title={event.event_type}>
+                        {eventTypeLabel(event.event_type, language)}
+                      </Badge>
+                      <span className="ta-monitor-event-message" title={event.message}>
+                        {eventDescription(event.event_type, language) || event.message}
+                      </span>
                       <time>{formatDate(event.created_at)}</time>
                     </div>
                   ))
@@ -407,7 +412,7 @@ export function AiMonitorPage() {
 
         <Card title={label("任务详情", "Task detail")}>
           {!selectedTask ? (
-            <EmptyState title={label("选择一个 Task", "Select a task")} />
+            <EmptyState title={label("选择一个任务", "Select a task")} />
           ) : (
             <div className="ta-monitor-detail">
               <div className="ta-kv-list">
@@ -415,10 +420,10 @@ export function AiMonitorPage() {
                 <div className="ta-kv"><span>{label("Provider", "Provider")}</span><strong>{run?.provider_name || run?.provider_id || "—"}</strong></div>
                 <div className="ta-kv"><span>{label("模型", "Model")}</span><strong>{selectedTask.provider_model || run?.model || "—"}</strong></div>
                 <div className="ta-kv"><span>{label("Prompt", "Prompt")}</span><strong>{run ? `${run.prompt_id} v${run.prompt_version}` : "—"}</strong></div>
-                <div className="ta-kv"><span>{label("Worker", "Worker")}</span><strong>{selectedTask.worker || "—"}</strong></div>
+                <div className="ta-kv"><span>{label("工作线程", "Worker")}</span><strong>{selectedTask.worker || "—"}</strong></div>
                 <div className="ta-kv"><span>{label("开始", "Started")}</span><strong>{formatDate(selectedTask.started_at)}</strong></div>
                 <div className="ta-kv"><span>{label("完成", "Finished")}</span><strong>{formatDate(selectedTask.finished_at)}</strong></div>
-                <div className="ta-kv"><span>{label("Usage", "Usage")}</span><strong>{formatNumber(selectedTask.input_tokens)} / {formatNumber(selectedTask.output_tokens)}</strong></div>
+                <div className="ta-kv"><span>{label("用量", "Usage")}</span><strong>{formatNumber(selectedTask.input_tokens)} / {formatNumber(selectedTask.output_tokens)}</strong></div>
                 <div className="ta-kv"><span>{label("Finish", "Finish")}</span><strong>{String((currentAttempt?.raw_response?.finish_reason as string) || "—")}</strong></div>
                 <div className="ta-kv"><span>HTTP</span><strong>{String((currentAttempt?.raw_response?.http_status as number) || "—")}</strong></div>
                 <div className="ta-kv"><span>{label("尝试", "Attempts")}</span><strong>{selectedTask.attempt} / {selectedTask.max_attempts}</strong></div>

@@ -1,7 +1,10 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { statusLabel } from "../i18n/status";
+import { useAppStore } from "../store/appStore";
 import {
   Badge,
   Button,
@@ -38,6 +41,10 @@ export function AlignmentMonitorPage() {
   const label = (z: string, e: string) => (zh ? z : e);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
+  useEffect(() => {
+    if (projectId) setCurrentProjectId(projectId);
+  }, [projectId, setCurrentProjectId]);
 
   const monitor = useQuery({
     queryKey: ["alignment-monitor", projectId, taskId || ""],
@@ -63,7 +70,7 @@ export function AlignmentMonitorPage() {
           method: "POST",
           body: JSON.stringify({
             provider_id: task.provider_id,
-            concurrency: 2,
+            concurrency: 4,
             max_attempts: 2,
           }),
         },
@@ -113,7 +120,7 @@ export function AlignmentMonitorPage() {
     <>
       <PageHeader
         title={label("AI 对齐执行监控", "AI alignment monitor")}
-        subtitle={`${projectId} · ${data.status || "—"}`}
+        subtitle={`${projectId} · ${statusLabel(data.status, language)}`}
         actions={
           <>
             <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}`}>
@@ -139,11 +146,11 @@ export function AlignmentMonitorPage() {
             {label("并发", "Concurrency")}: {formatNumber(data.effective_concurrency || 1)}
           </Badge>
           <Badge tone="neutral">
-            {label("Candidate Groups", "Candidate groups")}:{" "}
+            {label("候选分组", "Candidate groups")}:{" "}
             {formatNumber(data.candidate_group_count || 0)}
           </Badge>
           <Badge tone="neutral">
-            {label("Task", "Tasks")}: {formatNumber(tasks.length)}
+            {label("任务", "Tasks")}: {formatNumber(tasks.length)}
           </Badge>
           <Badge tone={counts.SUCCEEDED ? "success" : "neutral"}>
             {label("完成", "Done")}: {formatNumber(counts.SUCCEEDED || 0)}
@@ -169,16 +176,10 @@ export function AlignmentMonitorPage() {
           </Badge>
         </div>
         <ProgressBar value={progress} />
-        <div className="ta-muted">
-          {label(
-            "进度来自持久化 Task 状态，不使用前端计时器。",
-            "Progress comes from persisted task state, not a frontend timer.",
-          )}
-        </div>
       </Card>
 
       <div className="ta-two-column">
-        <Card title={label("Task 列表", "Tasks")}>
+        <Card title={label("任务列表", "Tasks")}>
           {tasks.length === 0 ? (
             <EmptyState title={label("暂无 AI 对齐任务", "No AI alignment tasks")} />
           ) : (
@@ -198,14 +199,14 @@ export function AlignmentMonitorPage() {
                     <strong>{task.task_id}</strong>
                     <small>
                       {task.chapter_id} · {formatNumber(task.candidate_group_count || 0)}{" "}
-                      groups · {label("尝试", "attempt")} {formatNumber(task.attempt || 0)}
-                      {task.parent_task_id ? ` · parent ${task.parent_task_id}` : ""}
+                      {label("组", "groups")} · {label("尝试", "attempt")} {formatNumber(task.attempt || 0)}
+                      {task.parent_task_id ? ` · ${label("父任务", "parent")} ${task.parent_task_id}` : ""}
                     </small>
                     {task.error ? (
                       <small className="ta-danger-text">{task.error}</small>
                     ) : null}
                   </div>
-                  <Badge tone={tone(task.status)}>{task.status}</Badge>
+                  <Badge tone={tone(task.status)} title={task.status}>{statusLabel(task.status, language)}</Badge>
                 </button>
               ))}
             </div>
@@ -215,8 +216,8 @@ export function AlignmentMonitorPage() {
         <Card
           title={
             selectedTask
-              ? `${selectedTask.task_id} · ${selectedTask.status}`
-              : label("Task 详情", "Task detail")
+              ? `${selectedTask.task_id} · ${statusLabel(selectedTask.status, language)}`
+              : label("任务详情", "Task detail")
           }
           actions={
             selectedTask && ["FAILED", "NEEDS_REPLAN", "INTERRUPTED"].includes(selectedTask.status) ? (
@@ -225,13 +226,13 @@ export function AlignmentMonitorPage() {
                 disabled={retry.isPending}
                 onClick={() => retry.mutate(selectedTask)}
               >
-                {label("重试该 Task", "Retry task")}
+                {label("重试该任务", "Retry task")}
               </Button>
             ) : null
           }
         >
           {!selectedTask ? (
-            <EmptyState title={label("选择一个 Task", "Select a task")} />
+            <EmptyState title={label("选择一个任务", "Select a task")} />
           ) : (
             <>
               <div className="ta-kv-list">
@@ -240,7 +241,7 @@ export function AlignmentMonitorPage() {
                   <StatusBadge value={selectedTask.status} />
                 </div>
                 <div className="ta-kv">
-                  <span>{label("Attempts", "Attempts")}</span>
+                  <span>{label("尝试次数", "Attempts")}</span>
                   <strong>{formatNumber(selectedTask.attempt || 0)}</strong>
                 </div>
                 <div className="ta-kv">
@@ -276,28 +277,28 @@ export function AlignmentMonitorPage() {
                 <div className="ta-muted">{label("暂无响应预览", "No preview yet")}</div>
               )}
 
-              <h4>{label("Attempt 时间线", "Attempt timeline")}</h4>
+              <h4>{label("尝试时间线", "Attempt timeline")}</h4>
               <div className="ta-list">
                 {(selected.attempts || []).map((attempt: any) => (
                   <div key={attempt.attempt_id} className="ta-list-row">
                     <div>
                       <strong>
-                        #{attempt.attempt} · {attempt.attempt_type || "ORIGINAL"}
+                        #{attempt.attempt} · {statusLabel(attempt.attempt_type || "ORIGINAL", language)}
                       </strong>
                       <small>
-                        {attempt.status} · {label("finish", "finish")}:{" "}
+                        {statusLabel(attempt.status, language)} · {label("结束原因", "finish")}:{" "}
                         {attempt.finish_reason || "—"} · {label("内容", "content")}:{" "}
-                        {formatNumber(attempt.content_length || 0)} chars
+                        {formatNumber(attempt.content_length || 0)} {label("字符", "chars")}
                         {attempt.streaming ? ` · ${label("流式", "streaming")}` : ""}
                         {attempt.error_code ? ` · ${attempt.error_code}` : ""}
                       </small>
                     </div>
-                    <Badge tone={tone(attempt.status)}>{attempt.status}</Badge>
+                    <Badge tone={tone(attempt.status)} title={attempt.status}>{statusLabel(attempt.status, language)}</Badge>
                   </div>
                 ))}
               </div>
 
-              <h4>{label("Candidate Groups", "Candidate groups")}</h4>
+              <h4>{label("候选分组", "Candidate groups")}</h4>
               <div className="ta-table-wrap">
                 <table className="ta-table">
                   <thead>
@@ -318,11 +319,13 @@ export function AlignmentMonitorPage() {
                             {group.target_paragraph_ids?.join(", ")}
                           </div>
                         </td>
-                        <td>{group.status || "—"}</td>
+                        <td>{group.status ? statusLabel(group.status, language) : "—"}</td>
                         <td>
                           {group.unresolved
-                            ? "UNRESOLVED"
-                            : group.ai_relation?.status || "—"}
+                            ? label("待确认", "Unresolved")
+                            : group.ai_relation?.status
+                              ? statusLabel(group.ai_relation.status, language)
+                              : "—"}
                         </td>
                         <td>
                           <Badge
@@ -334,7 +337,7 @@ export function AlignmentMonitorPage() {
                                   : "neutral"
                             }
                           >
-                            {group.suggestion_status}
+                            {group.suggestion_status ? statusLabel(group.suggestion_status, language) : "—"}
                           </Badge>
                           {group.rejection?.errors?.length ? (
                             <div className="ta-muted">{group.rejection.errors[0]}</div>

@@ -1,7 +1,16 @@
 # Agent Integration
 
-The framework is agent- and model-agnostic. It does not include a final audit
-prompt and does not call an agent or model API.
+The validation and packaging layer is agent- and model-agnostic. It can be used in
+two ways:
+
+- **External agent workflow (CLI)** — package a chapter task, let an external agent
+  write the required JSON result, then import and validate it.
+- **Local Web app** — configure an AI Provider in the UI and start an audit or
+  alignment run; the app sends only the selected task context to that Provider and
+  validates the returned structured result.
+
+The rest of this document describes the external-agent task-package contract. The
+versioned prompts used by the local app are application assets under `prompts/`.
 
 ## Handoff unit
 

@@ -275,11 +275,10 @@ describe("recovery review page", () => {
     expect(await screen.findByText("Source paragraph text")).toBeInTheDocument();
     expect(screen.getAllByText("CH025").length).toBeGreaterThan(0);
     expect(screen.getAllByText("CH025").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/EXPECTED_UNRESOLVED/).length).toBeGreaterThan(0);
     expect(screen.getByText("Source paragraph text")).toBeInTheDocument();
     expect(screen.getByText("Target paragraph text")).toBeInTheDocument();
     expect(screen.getAllByText(/人工保护|Manual protected/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("REPLACE_RELATION").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("替换关系").length).toBeGreaterThan(0);
     expect(screen.getByText(/authorized working project is read-only/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply ChangeSet" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Undo ChangeSet" })).toBeDisabled();
@@ -336,7 +335,7 @@ describe("recovery review page", () => {
   it("requires second confirmation before apply and undo", async () => {
     const calls = renderPage(undefined, { readOnly: false, changesetStatus: "APPROVED" });
     const apply = await screen.findByRole("button", { name: "Apply ChangeSet" });
-    expect(screen.getAllByText("APPROVED").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("已批准").length).toBeGreaterThan(0);
     expect(screen.getByText(/explicitly authorized isolated test project/)).toBeInTheDocument();
     expect(apply).toBeDisabled();
     const applyCheckbox = screen.getByRole("checkbox", { name: /二次确认/ }) as HTMLInputElement;

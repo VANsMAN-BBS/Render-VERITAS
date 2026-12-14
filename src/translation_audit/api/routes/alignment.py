@@ -128,6 +128,7 @@ def run_realign(
         prompt_id=payload.prompt_id,
         prompt_version=payload.prompt_version,
         max_attempts=payload.max_attempts,
+        concurrency=payload.concurrency,
     )
 
 

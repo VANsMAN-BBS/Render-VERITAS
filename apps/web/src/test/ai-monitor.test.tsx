@@ -155,11 +155,11 @@ describe("AI monitor page", () => {
         </QueryClientProvider>
       </I18nProvider>,
     );
-    expect(await screen.findByText("AI 执行监控")).toBeInTheDocument();
+    expect(await screen.findByText("执行监控")).toBeInTheDocument();
     expect(await screen.findAllByText("W001")).not.toHaveLength(0);
     expect(await screen.findByText('{"issues": [')).toBeInTheDocument();
     expect(screen.getByText("实时预览（未验证）")).toBeInTheDocument();
-    expect(screen.getByText("RESPONSE_DELTA")).toBeInTheDocument();
+    expect(screen.getByText("流式响应片段")).toBeInTheDocument();
     expect(screen.getAllByText("audit-task_0").length).toBeGreaterThan(0);
     expect(screen.queryByText(/reasoning_content/)).not.toBeInTheDocument();
   });

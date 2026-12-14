@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, download } from "../api/client";
 import type { Project } from "../api/types";
 import { useI18n } from "../i18n";
+import { eventTypeLabel, statusLabel } from "../i18n/status";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Mono, PageHeader } from "../components/ui";
 
 type EventItem = {
@@ -35,6 +36,15 @@ export function LogsPage() {
   const { language, formatNumber } = useI18n();
   const zh = language === "zh-CN";
   const label = (z: string, e: string) => (zh ? z : e);
+  const stageLabel = (value: string) => ({
+    import: label("导入", "Import"),
+    extraction: label("提取", "Extraction"),
+    alignment: label("对齐", "Alignment"),
+    provider: label("服务商", "Provider"),
+    validation: label("校验", "Validation"),
+    audit: label("审校", "Audit"),
+    service: label("服务", "Service"),
+  } as Record<string, string>)[value] || value;
   const [params] = useSearchParams();
   const [level, setLevel] = useState(params.get("level") || "INFO");
   const [projectId, setProjectId] = useState(params.get("project_id") || "");
@@ -115,14 +125,14 @@ export function LogsPage() {
         }
       />
       <Card title={label("筛选", "Filters")}>
-        <div className="ta-form">
+        <div className="ta-form-grid ta-log-filter-grid">
           <Field label={label("级别", "Level")}>
             <select value={level} onChange={(event) => setLevel(event.target.value)}>
               <option value="">{label("全部", "All")}</option>
-              <option value="DEBUG">DEBUG</option>
-              <option value="INFO">INFO</option>
-              <option value="WARNING">WARNING</option>
-              <option value="ERROR">ERROR</option>
+              <option value="DEBUG" title="DEBUG">{statusLabel("DEBUG", language)}</option>
+              <option value="INFO" title="INFO">{statusLabel("INFO", language)}</option>
+              <option value="WARNING" title="WARNING">{statusLabel("WARNING", language)}</option>
+              <option value="ERROR" title="ERROR">{statusLabel("ERROR", language)}</option>
             </select>
           </Field>
           <Field label={label("项目", "Project")}>
@@ -134,8 +144,8 @@ export function LogsPage() {
           <Field label={label("阶段", "Stage")}>
             <select value={stage} onChange={(event) => setStage(event.target.value)}>
               <option value="">{label("全部", "All")}</option>
-              {["import", "extraction", "alignment", "provider", "validation", "audit", "service"].map((value) => <option key={value} value={value}>{value}</option>)}
-              {stages.filter((value) => !["import", "extraction", "alignment", "provider", "validation", "audit", "service"].includes(value)).map((value) => <option key={value} value={value}>{value}</option>)}
+              {["import", "extraction", "alignment", "provider", "validation", "audit", "service"].map((value) => <option key={value} value={value}>{stageLabel(value)}</option>)}
+              {stages.filter((value) => !["import", "extraction", "alignment", "provider", "validation", "audit", "service"].includes(value)).map((value) => <option key={value} value={value}>{stageLabel(value)}</option>)}
             </select>
           </Field>
           <Field label={label("任务 ID", "Task ID")}>
@@ -159,14 +169,14 @@ export function LogsPage() {
         {!events.isLoading && !events.data?.events.length ? <EmptyState title={label("暂无日志", "No events")} /> : null}
         {events.data?.events.length ? (
           <div className="ta-table-wrap">
-            <table className="ta-table">
+            <table className="ta-table ta-log-table">
               <thead><tr><th>{label("时间", "Time")}</th><th>{label("级别", "Level")}</th><th>{label("事件", "Event")}</th><th>{label("阶段", "Stage")}</th><th>{label("信息", "Message")}</th><th>{label("关联", "Correlation")}</th></tr></thead>
               <tbody>
                 {events.data.events.map((event, index) => (
                   <tr key={`${event.timestamp}-${index}`} onClick={() => setSelected(event)} className="ta-clickable-row">
                     <td><small>{event.timestamp}</small></td>
-                    <td><Badge tone={levelTone(event.level)}>{event.level}</Badge></td>
-                    <td><Mono>{event.event_type}</Mono></td>
+                    <td><Badge tone={levelTone(event.level)} title={event.level}>{statusLabel(event.level, language)}</Badge></td>
+                    <td><Mono title={event.event_type}>{eventTypeLabel(event.event_type, language)}</Mono></td>
                     <td>{event.stage || "—"}</td>
                     <td>{event.message}</td>
                     <td><small>{[event.project_id, event.chapter_id, event.task_id, event.run_id].filter(Boolean).join(" / ") || "—"}</small></td>
@@ -185,8 +195,8 @@ export function LogsPage() {
         <Card title={label("事件详情", "Event detail")} actions={<Button variant="ghost" onClick={() => setSelected(null)}>{label("关闭", "Close")}</Button>}>
           <div className="ta-kv-list">
             <div className="ta-kv"><span>{label("时间", "Time")}</span><strong>{selected.timestamp}</strong></div>
-            <div className="ta-kv"><span>{label("级别", "Level")}</span><Badge tone={levelTone(selected.level)}>{selected.level}</Badge></div>
-            <div className="ta-kv"><span>{label("事件", "Event")}</span><strong>{selected.event_type}</strong></div>
+            <div className="ta-kv"><span>{label("级别", "Level")}</span><Badge tone={levelTone(selected.level)} title={selected.level}>{statusLabel(selected.level, language)}</Badge></div>
+            <div className="ta-kv"><span>{label("事件", "Event")}</span><strong title={selected.event_type}>{eventTypeLabel(selected.event_type, language)}</strong></div>
             <div className="ta-kv"><span>{label("项目", "Project")}</span><strong>{selected.project_id || "—"}</strong></div>
             <div className="ta-kv"><span>{label("任务", "Task")}</span><strong>{selected.task_id || "—"}</strong></div>
             <div className="ta-kv"><span>{label("Run", "Run")}</span><strong>{selected.run_id || "—"}</strong></div>

@@ -2,168 +2,118 @@
 
 ## Design goals
 
-The system separates three responsibilities:
+The product combines deterministic text processing, a local Web workflow and
+optional AI-assisted review:
 
-1. **Python preprocessing** — deterministic extraction, matching and packaging.
-2. **External agent review** — semantic reading and issue creation.
-3. **Python validation and reporting** — structural, evidentiary and location checks.
+1. **Python preprocessing** — deterministic EPUB/TXT extraction, rule alignment,
+   task packaging, evidence validation and reporting.
+2. **AI-assisted review** — the local Web app can send only the selected task
+   context to a Provider configured by the user. External agents can also consume
+   task packages through the CLI workflow.
+3. **Validation and reporting** — structural, evidentiary and location checks stay
+   in Python. The application does not automatically rewrite source or target
+   books.
 
-Python never decides that a translation is semantically correct or incorrect. It
-only decides whether an agent's claim is structurally valid, locatable, complete
-within scope, and eligible for reporting.
+Python validation decides whether an agent or model response is structurally
+valid, locatable, complete within scope and eligible for reporting. It does not
+treat a claim as a confirmed translation error solely because a model produced it.
 
 ## Layered structure
 
 ```text
-CLI (cli.py)
+Core CLI / library (cli.py, config.py)
   |
-  +-- config.py / Workspace / Project
+  +-- epub/             safe ZIP/XML parsing, navigation, extraction, locations
+  +-- alignment/        rule alignment, optional semantic-candidate support
+  +-- tasks/            task packages, state, recovery, external agent results
+  +-- validation/       schema, evidence, coverage, locator and alignment checks
+  +-- reports/          chapter/book statistics and Markdown/JSON reports
+  +-- prompts/          versioned prompt registry and templates
+
+Local Web application
   |
-  +-- epub/
-  |     container.py     safe ZIP + XML
-  |     opf_parser.py    metadata / manifest / spine
-  |     navigation.py    EPUB3 nav + EPUB2 NCX
-  |     xhtml_parser.py  block nodes / classification / text modes
-  |     extractor.py     chapter segmentation + stable IDs
-  |     locator.py       re-resolve path/XPath/hash
-  |     reader.py        facade + extracted JSON persistence
+  +-- FastAPI API (api/)
+  |     +-- projects, imports, extraction, approval-safe local security
+  |     +-- rule alignment, manual calibration, AI alignment planning/execution
+  |     +-- audit runs, review batches, recovery, logs, reports
+  |     +-- Provider configuration (credentials stored locally)
   |
-  +-- alignment/
-  |     similarity.py          structural score and optional provider
-  |     chapter_matcher.py     sequence DP with split/merge
-  |     paragraph_matcher.py   sequence DP with split/merge
-  |     alignment_validator.py deterministic alignment checks
-  |     pipeline.py            align + persist
+  +-- Services (services/, audit/)
+  |     +-- project/extraction/alignment storage and validation
+  |     +-- AiAlignmentService: bounded worker pool for alignment tasks
+  |     +-- RunService + LocalWorker: bounded per-run audit task pool
+  |     +-- Recovery/integrity/change-set services
   |
-  +-- tasks/
-  |     package_builder.py  isolated chapter packages + chunks
-  |     task_manager.py     state transitions
-  |     state_manager.py    SQLite index + JSON status
-  |     recovery.py         rebuild state from durable files
-  |     review_manager.py   severity 4-5 review tasks/results
-  |     result_ingest.py    import and merge agent outputs
-  |
-  +-- validation/
-  |     schema_validator.py
-  |     evidence_validator.py
-  |     coverage_validator.py
-  |     locator_validator.py
-  |     alignment_check.py
-  |     result_validator.py
-  |
-  +-- reports/
-        statistics.py
-        chapter_report.py
-        book_report.py
+  +-- React/Vite frontend (apps/web/)
+        +-- workbench, projects, alignment editor/reader, monitor
+        +-- results/review, progress, recovery, logs, settings
 ```
 
 ## Data flow
 
 ```text
-source.epub ─┐
-             ├─ safe archive -> OPF/spine/nav -> XHTML nodes -> extracted source JSON
-target.epub ─┘                                               -> extracted target JSON
-                                                               |
-                                                               v
-                                                   chapter alignment + paragraph alignment
-                                                               |
-                                                               v
-                                                  chapters/CHxxx task package (JSON/text)
-                                                               |
-                                                 external agent writes agent_result.json
-                                                               |
-                                                               v
-                                      schema -> identity -> evidence -> coverage -> locator
-                                                               |
-                                      severity 4-5 review tasks / review results
-                                                               |
-                                                               v
-                                      audit.json + verification.json + report.md
-                                                               |
-                                                               v
-                           consolidated_report.json/md, critical_issues.md, patterns, stats
+source/target books
+  -> local import (original files stay read-only)
+  -> extraction/versioning
+  -> rule alignment + optional manual calibration/AI-assisted alignment
+  -> audit task planning
+  -> user-configured Provider request (only after the user starts a run)
+  -> schema/evidence/coverage validation
+  -> results, review dataset and optional reports
 ```
 
-## Storage model
+The CLI can also package chapter tasks for an external agent and import/validate
+its JSON result. Both paths share the same validation and data conventions.
 
-Workspace:
+## Runtime and storage
 
-```text
-workspace/
-├── active_book.json
-└── books/
-    └── BOOK_<source8>_<target8>/
-        ├── project.json
-        ├── state.db
-        ├── input/
-        │   ├── source.epub
-        │   └── target.epub
-        ├── extracted/
-        │   ├── source/{book.json,chapters/*.json}
-        │   └── target/{book.json,chapters/*.json}
-        ├── alignment/
-        │   ├── chapters.json
-        │   └── paragraphs/CHxxx.json
-        ├── chapters/CHxxx/
-        │   ├── input.json, source.txt, target.txt
-        │   ├── alignment.json, locations.json, context.json
-        │   ├── task_manifest.json, status.json
-        │   ├── agent_result.template.json
-        │   ├── agent_result.json
-        │   ├── audit.json, verification.json, report.md
-        │   └── chunks/*.json and chunk results
-        ├── verification/CHxxx/{tasks,results,index.json}
-        └── reports/*
-```
+- User data defaults to `%LOCALAPPDATA%\TranslationAudit` on Windows.
+- Each project has its own directory and SQLite database for indexes/state.
+- Durable task inputs, raw responses, validated results, events and reports are
+  stored as UTF-8 JSON under the project data directory; `%LOCALAPPDATA%` is never
+  packaged into source control or releases.
+- The local API binds to loopback only and serves the prebuilt frontend in the
+  portable package.
+- A single local audit worker processes runs sequentially. Each audit run uses a
+  bounded `ThreadPoolExecutor` controlled by its configured concurrency.
+- AI alignment uses a bounded worker pool. Its configured concurrency is checked
+  against the supported range `1–8` (default `4`).
 
-Imported EPUBs are copied into the project so an analysis can be reproduced even
-if the original path changes. The copies are only ever opened read-only; the
-original files are never written.
+## Concurrency boundaries
 
-## State model
-
-Statuses: `PENDING`, `PROCESSING`, `COMPLETED`, `PARTIAL`, `FAILED`,
-`NEEDS_REVIEW`, `VERIFIED`.
-
-Each task stores separate dimensions:
-
-- `package_status`
-- `validation_status`
-- `verification_status` (high-severity reviews)
-- `report_status`
-- `input_sha256` / `result_sha256`
-- history and last error
-
-JSON `status.json` is written atomically. SQLite holds an index and event log.
-Agent handoff never depends on SQLite.
+- Audit and AI alignment expose independent concurrency settings.
+- API schemas reject non-integer values and values outside `1–8`; service methods
+  enforce the same bounds for non-HTTP callers.
+- New runs default to `4`. Existing valid stored values are preserved. Legacy
+  values outside the current range are safely clamped when loaded; no schema
+  migration is required.
+- The audit worker executes one run at a time, so separate audit runs do not add
+  their worker pools together.
+- AI alignment uses one shared process-level pool; active alignment tasks across
+  projects are limited by the current effective pool concurrency. Provider rate
+  limits and network capacity can reduce real throughput further.
 
 ## Failure isolation
 
-- EPUB errors are raised with the archive path/member context. A parse failure in a
-  spine XHTML document stops extraction rather than silently skipping text.
-- Each chapter package is independent. A failed chapter does not invalidate other
-  chapters.
-- Validation writes both `audit.json` and `verification.json` only after checks run.
-- Reports are generated only from stored JSON and mark incomplete chapters clearly.
-- High-severity review results live under `verification/` and never overwrite the
-  initial audit.
-- Atomic writes use a temporary file in the destination directory then `os.replace`.
+- EPUB errors include archive/member context; a parse failure in a spine document
+  does not silently skip text.
+- Each audit task owns its SQLite connection; no database transaction is held
+  while a Provider request is in flight.
+- Failed/cancelled tasks release their execution slots and remain traceable.
+- Task packages and validation files are written atomically.
+- High-severity reviews and recovery records are stored separately from original
+  audit results.
+- Reports are generated from stored JSON and mark incomplete chapters clearly.
 
-## Configuration boundaries
+## Configuration and non-goals
 
-All key operational values are in `config/default.json`, including EPUB limits,
-token thresholds, matching thresholds, group spans and audit node types. The
-schema/version values are in `config/schema_version.json`.
+Operational thresholds and limits live in `config/` and schema/version metadata in
+`config/schema_version.json`. Provider credentials are stored only in the local
+user-data credential store, never in `config/` or the repository.
 
-The parser and validator versions are stamped into extracted data and verification
-reports. The task package records a fingerprint of paragraph hashes, alignment,
-rules and task settings.
+Non-goals:
 
-## Non-goals enforced by architecture
-
-- No model SDK import.
-- No network call in the codebase.
-- No automatic translation.
-- No EPUB write-back.
-- No final audit prompt.
-- No assumption that a low-confidence alignment is a translation omission.
+- automatic translation or rewriting imported books;
+- implicit network calls without a user-started action;
+- bundling Provider credentials or book content in releases;
+- assuming higher concurrency is compatible with every Provider's rate limits.

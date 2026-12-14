@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .. import PRODUCT_VERSION
 from ..utils.paths import ensure_dir, safe_child
 
 _PROJECT_ID_RE = re.compile(r"^PRJ_[a-f0-9]{8,32}$")
@@ -51,6 +52,7 @@ class RuntimeConfig:
     api_port: int = 8010
     stage8_data_dir: Path | None = None
     app_version: str = "0.2.0"
+    product_version: str = PRODUCT_VERSION
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod

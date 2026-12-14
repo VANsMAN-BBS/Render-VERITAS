@@ -38,5 +38,7 @@ describe("application routing", () => {
     );
     expect(await screen.findByText("Provider 预设")).toBeInTheDocument();
     expect(screen.getAllByText("OpenCode Go").length).toBeGreaterThan(0);
+    expect(screen.getByText("0.1.0-beta.3")).toBeInTheDocument();
+    expect(screen.queryByText("0.1.0-beta.2")).not.toBeInTheDocument();
   });
 });

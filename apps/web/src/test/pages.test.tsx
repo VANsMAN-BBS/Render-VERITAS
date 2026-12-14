@@ -102,7 +102,7 @@ describe("key product screens", () => {
       "/runs/PRJ_1/RUN_1",
     );
     expect(await screen.findByText(/75%/)).toBeInTheDocument();
-    expect(screen.getAllByText("RUNNING").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("运行中").length).toBeGreaterThan(0);
   });
 
   it("shows bilingual context for ABSENT and no human-verification prompts", async () => {
@@ -308,12 +308,13 @@ describe("key product screens", () => {
     await screen.findByText("影响维度");
     // NONE dimensions stay hidden; HIGH and UNRESOLVED remain.
     expect(view.container.querySelectorAll(".ta-impact-row").length).toBe(2);
-    expect(view.container.querySelectorAll(".ta-impact-factors li").length).toBe(2);
+    expect(view.container.querySelectorAll(".ta-impact-factors li").length).toBe(0);
+    expect(view.container.querySelectorAll(".ta-impact-evidence-count").length).toBe(1);
     expect(view.container.querySelectorAll(".ta-impact-evidence-empty").length).toBe(1);
     expect(screen.getByText("语义影响")).toBeInTheDocument();
     expect(screen.getByText("高")).toBeInTheDocument();
     expect(screen.getByText("待确认")).toBeInTheDocument();
-    expect(view.container.querySelectorAll(".ta-political-list li").length).toBe(2);
+    expect(view.container.querySelectorAll(".ta-political-chip").length).toBe(2);
     // Description, semantic difference, suggested revision, impact, political.
     expect(view.container.querySelectorAll(".ta-issue-field h3").length).toBe(5);
   });

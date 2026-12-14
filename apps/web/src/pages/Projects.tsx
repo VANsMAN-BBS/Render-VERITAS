@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import type { Project } from "../api/types";
 import { useI18n } from "../i18n";
 import { useAppStore } from "../store/appStore";
-import { Button, Card, EmptyState, ErrorState, Field, Loading, PageHeader, StatusBadge } from "../components/ui";
+import { Button, EmptyState, ErrorState, Field, Loading, PageHeader, StatusBadge } from "../components/ui";
 
 export function ProjectsPage() {
   const { t, formatDate } = useI18n();
@@ -36,6 +36,15 @@ export function ProjectsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });
 
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowCreate(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate]);
+
   if (projects.isLoading) return <Loading />;
   if (projects.isError) {
     return <ErrorState message={t("error.network")} onRetry={() => projects.refetch()} />;
@@ -50,32 +59,55 @@ export function ProjectsPage() {
         actions={<Button onClick={() => setShowCreate((value) => !value)}>{t("projects.create")}</Button>}
       />
       {showCreate ? (
-        <Card title={t("projects.create")}>
-          <form
-            className="ta-form ta-form-inline"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (name.trim()) createProject.mutate();
-            }}
-          >
-            <Field label={t("projects.name")} required>
-              <input value={name} onChange={(event) => setName(event.target.value)} required />
-            </Field>
-            <Field label={t("projects.sourceLanguage")}>
-              <input value={sourceLanguage} onChange={(event) => setSourceLanguage(event.target.value)} />
-            </Field>
-            <Field label={t("projects.targetLanguage")}>
-              <input value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)} />
-            </Field>
-            <div className="ta-form-actions">
-              <Button type="submit" disabled={createProject.isPending || !name.trim()}>
-                {createProject.isPending ? t("projects.creating") : t("projects.createAction")}
-              </Button>
-              <Button variant="ghost" onClick={() => setShowCreate(false)}>{t("common.cancel")}</Button>
-            </div>
-          </form>
-          {createProject.error ? <ErrorState message={(createProject.error as Error).message} /> : null}
-        </Card>
+        <div
+          className="ta-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowCreate(false);
+          }}
+        >
+          <div className="ta-modal ta-project-create-modal" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
+            <header className="ta-modal-header">
+              <div>
+                <h2 id="create-project-title">{t("projects.create")}</h2>
+                <p>{t("projects.createHint")}</p>
+              </div>
+              <button type="button" className="ta-modal-close" aria-label={t("common.close")} onClick={() => setShowCreate(false)}>×</button>
+            </header>
+            <form
+              className="ta-form ta-project-create-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (name.trim()) createProject.mutate();
+              }}
+            >
+              <Field label={t("projects.name")} required className="ta-field-full">
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder={t("projects.namePlaceholder")}
+                  required
+                />
+              </Field>
+              <div className="ta-form-grid ta-project-create-grid">
+                <Field label={t("projects.sourceLanguage")} hint={t("projects.languageHint")}>
+                  <input value={sourceLanguage} onChange={(event) => setSourceLanguage(event.target.value)} />
+                </Field>
+                <Field label={t("projects.targetLanguage")} hint={t("projects.languageHint")}>
+                  <input value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)} />
+                </Field>
+              </div>
+              <p className="ta-modal-note">{t("projects.createNote")}</p>
+              {createProject.error ? <ErrorState message={(createProject.error as Error).message} /> : null}
+              <div className="ta-modal-actions">
+                <Button variant="ghost" onClick={() => setShowCreate(false)}>{t("common.cancel")}</Button>
+                <Button type="submit" disabled={createProject.isPending || !name.trim()}>
+                  {createProject.isPending ? t("projects.creating") : t("projects.createAction")}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       ) : null}
 
       {items.length === 0 ? (

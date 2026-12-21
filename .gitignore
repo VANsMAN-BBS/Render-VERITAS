@@ -1,93 +1,85 @@
-# Python
+# Python caches, environments and build output
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
-.pytest_cache/
-pytest-of-*/
-.wheeltest/
-.coverage
-htmlcov/
-dist/
-build/
-
-# Project workspace data
-workspace/*
-!workspace/.gitkeep
-workspace/**/state.db
-workspace/**/state.db-*
-*.log
-
-# Generated demo fixtures are reproducible from scripts/
-tests/fixtures/*.epub
-
-# Editor/OS
-.idea/
-.vscode/
-.DS_Store
-Thumbs.db
-
-# Launcher fallback data directory
-.userdata/
-
-# === Stage 29 privacy consolidation ===
-# Local user data, runtime state and generated evidence must never be published.
-# === Stage 30 local archive ===
-/local_archive/
-local_archive/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+.wheeltest/
+build/
+dist/
+*.tsbuildinfo
+pytest-of-*/
+
+# Node / frontend tooling and generated output
 node_modules/
 apps/web/node_modules/
 apps/web/dist/
+.vite/
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+apps/web/tsconfig*.tsbuildinfo
+
+# Local application data, workspaces and process evidence
+workspace/
+!workspace/.gitkeep
+.userdata/
+userdata/
+local_archive/
 artifacts/
 /stage*/
+/stage_*/
 /s16e_debug_*/
 _stage29_quarantine/
 docs/demo_artifacts/
-workspace/
+prompts/.gitkeep
 
-# Databases, logs, event streams and backups
+# Databases, logs, event streams, backups and temporary files
 *.db
+*.db-journal
 *.db-wal
 *.db-shm
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 *.jsonl
 *.log
 *.bak
+*.tmp
+*.dmp
+*.dump
+*.txt.upload
 
-# Secrets and local environment
+# Generated / third-party book fixtures
+tests/fixtures/*.epub
+*.epub
+
+# Secrets, local environment and certificates
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.p12
 *.pfx
 auth.json
 
-# Historical stage reports / diagnosis notes that contain machine-specific
-# paths or real run evidence. They stay in the local working copy only.
+# Local release archives and downloads
+*.zip
+*.7z
+*.tar.gz
+*.tgz
+
+# Historical process notes if accidentally copied into the public docs folder
 /docs/STAGE*.md
-!/docs/STAGE29_*.md
 /docs/BATCH_D1200E13DE68_FAILURE_ROOT_CAUSE_ANALYSIS.md
 /docs/BATCH_EXECUTION_REPAIR_IMPLEMENTATION.md
 /docs/BATCH_EXECUTION_REPAIR_PHASE_A_AUDIT.md
 /docs/LIVE_BROWSER_AUDIT_FAILURE_DIAGNOSIS.md
-
-# === Stage 32 repository hygiene ===
-coverage/
-*.tsbuildinfo
-.mypy_cache/
-.ruff_cache/
-*.dmp
-*.dump
-*.tmp
-*.epub
-*.txt.upload
-userdata/
-apps/web/vite.config.js
-apps/web/vite.config.d.ts
-!.env.example
-prompts/.gitkeep
-
-

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..models.book import NavigationEntry
-from ..utils.text import normalize_text
+from ..utils.text import normalize_text, strip_decorative_wrappers
 from .xhtml_parser import ParsedDocument
 
 PART_LABEL_RE = re.compile(
@@ -180,7 +180,9 @@ def document_metrics(path: str, document: ParsedDocument | None) -> DocumentMetr
 
 
 def _label_kind(label: str) -> str | None:
-    value = normalize_text(label)
+    # Classification may ignore symmetric decorative wrappers such as
+    # ``[Part One]`` / ``【目录】``; the original label stays untouched in reports.
+    value = strip_decorative_wrappers(normalize_text(label))
     if not value:
         return None
     if PART_LABEL_RE.search(value):
@@ -412,7 +414,9 @@ def assess_navigation(
         for unit in units[:first_part_index]:
             if (
                 unit.is_formal
-                and not CHAPTER_LABEL_RE.match(normalize_text(unit.entry.label))
+                and not CHAPTER_LABEL_RE.match(
+                    strip_decorative_wrappers(normalize_text(unit.entry.label))
+                )
             ):
                 unit.is_formal = False
                 unit.classification = "FRONT_MATTER"

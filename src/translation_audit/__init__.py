@@ -8,5 +8,5 @@ language models or judge translation quality itself.
 from __future__ import annotations
 
 __version__ = "0.1.0"
-PRODUCT_VERSION = "0.1.0-beta.3"
+PRODUCT_VERSION = "0.1.0-beta.4"
 __all__ = ["__version__", "PRODUCT_VERSION"]

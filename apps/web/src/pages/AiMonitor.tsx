@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type {
@@ -7,9 +7,10 @@ import type {
   MonitorResponse,
   MonitorTask,
   MonitorTaskDetail,
+  Run,
 } from "../api/types";
 import { useI18n } from "../i18n";
-import { eventDescription, eventTypeLabel } from "../i18n/status";
+import { eventDescription, eventTypeLabel, statusLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
 import { Badge, Button, Card, EmptyState, ErrorState, Loading, PageHeader, ProgressBar, StatusBadge } from "../components/ui";
 
@@ -23,9 +24,15 @@ function taskMatchesFilter(task: MonitorTask, filter: string): boolean {
   if (filter === "QUEUED") return QUEUED_TASK.has(task.status);
   if (filter === "SUCCEEDED") return task.status === "SUCCEEDED";
   if (filter === "PARTIAL") return task.status === "PARTIALLY_COMPLETED";
+  if (filter === "INVALIDATED") return task.status === "INVALIDATED";
   if (filter === "FAILED") return task.status === "FAILED";
   if (filter === "CANCELLED") return task.status === "CANCELLED";
   return true;
+}
+
+function shortRunId(value: string): string {
+  if (!value) return "—";
+  return value.length > 14 ? `${value.slice(0, 14)}…` : value;
 }
 
 function eventTone(eventType: string): "neutral" | "success" | "warning" | "danger" | "accent" {
@@ -37,7 +44,10 @@ function eventTone(eventType: string): "neutral" | "success" | "warning" | "dang
 }
 
 export function AiMonitorPage() {
-  const { projectId = "", runId = "" } = useParams();
+  const { projectId = "", runId: routeRunId = "" } = useParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryRunId = searchParams.get("runId") || "";
   const { t, language, formatDate, formatNumber } = useI18n();
   const label = (z: string, e: string) => (language === "zh-CN" ? z : e);
   const queryClient = useQueryClient();
@@ -48,14 +58,25 @@ export function AiMonitorPage() {
   const [filter, setFilter] = useState("ALL");
   const [autoScroll, setAutoScroll] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [runSearch, setRunSearch] = useState("");
   const eventsRef = useRef<MonitorEvent[]>([]);
   const cursorRef = useRef(0);
   const previewRef = useRef<HTMLPreElement | null>(null);
 
+  const projectRuns = useQuery({
+    queryKey: ["runs", projectId],
+    queryFn: () => api<Run[]>(`/api/projects/${projectId}/runs`),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
+  const projectRunChoices = Array.isArray(projectRuns.data) ? projectRuns.data : [];
+  const selectedRunId =
+    routeRunId || queryRunId || projectRunChoices[0]?.run_id || "";
+
   useEffect(() => {
     if (projectId) setCurrentProjectId(projectId);
-    if (runId) setLastRunId(runId, projectId);
-  }, [projectId, runId, setCurrentProjectId, setLastRunId]);
+    if (selectedRunId) setLastRunId(selectedRunId, projectId);
+  }, [projectId, selectedRunId, setCurrentProjectId, setLastRunId]);
 
   useEffect(() => {
     eventsRef.current = [];
@@ -64,14 +85,15 @@ export function AiMonitorPage() {
     setSelectedAttempt(null);
     setFilter("ALL");
     setAutoScroll(true);
-  }, [projectId, runId]);
+    setRunSearch("");
+  }, [projectId, selectedRunId]);
 
   const monitor = useQuery({
-    queryKey: ["ai-monitor", projectId, runId],
+    queryKey: ["ai-monitor", projectId, selectedRunId],
     queryFn: async () => {
       const after = cursorRef.current;
       const payload = await api<MonitorResponse>(
-        `/api/projects/${projectId}/runs/${runId}/monitor?after=${after}&limit=500`,
+        `/api/projects/${projectId}/runs/${selectedRunId}/monitor?after=${after}&limit=500`,
       );
       if (after === 0) {
         eventsRef.current = payload.events;
@@ -85,7 +107,7 @@ export function AiMonitorPage() {
       cursorRef.current = payload.next_cursor;
       return { ...payload, events: eventsRef.current };
     },
-    enabled: Boolean(projectId && runId),
+    enabled: Boolean(projectId && selectedRunId),
     refetchInterval: 1000,
     retry: false,
   });
@@ -94,6 +116,11 @@ export function AiMonitorPage() {
   const run = monitor.data?.run;
   const summary = monitor.data?.summary;
   const active = run ? !TERMINAL.has(run.status) : false;
+  const runChoices: Run[] = useMemo(() => {
+    if (projectRunChoices.length) return projectRunChoices;
+    if (monitor.data?.run) return [monitor.data.run as unknown as Run];
+    return [];
+  }, [projectRunChoices, monitor.data?.run]);
 
   useEffect(() => {
     if (!tasks.length) {
@@ -111,14 +138,14 @@ export function AiMonitorPage() {
 
   const selectedTask = tasks.find((item) => item.task_id === selectedTaskId) || null;
   const detail = useQuery({
-    queryKey: ["ai-monitor-task", projectId, runId, selectedTaskId],
+    queryKey: ["ai-monitor-task", projectId, selectedRunId, selectedTaskId],
     queryFn: () =>
       api<MonitorTaskDetail>(
-        `/api/projects/${projectId}/runs/${runId}/monitor/tasks/${selectedTaskId}`,
+        `/api/projects/${projectId}/runs/${selectedRunId}/monitor/tasks/${selectedTaskId}`,
       ),
-    enabled: Boolean(projectId && runId && selectedTaskId),
+    enabled: Boolean(projectId && selectedRunId && selectedTaskId),
     refetchInterval:
-      active || (selectedTask ? !["SUCCEEDED", "FAILED", "CANCELLED"].includes(selectedTask.status) : false)
+      active || (selectedTask ? !["SUCCEEDED", "FAILED", "INVALIDATED", "CANCELLED"].includes(selectedTask.status) : false)
         ? 1000
         : false,
     retry: false,
@@ -162,12 +189,13 @@ export function AiMonitorPage() {
   );
 
   const counts = useMemo(() => {
-    const values = { ALL: tasks.length, QUEUED: 0, ACTIVE: 0, SUCCEEDED: 0, PARTIAL: 0, FAILED: 0, CANCELLED: 0 };
+    const values = { ALL: tasks.length, QUEUED: 0, ACTIVE: 0, SUCCEEDED: 0, PARTIAL: 0, INVALIDATED: 0, FAILED: 0, CANCELLED: 0 };
     for (const task of tasks) {
       if (QUEUED_TASK.has(task.status)) values.QUEUED += 1;
       else if (ACTIVE_TASK.has(task.status)) values.ACTIVE += 1;
       else if (task.status === "SUCCEEDED") values.SUCCEEDED += 1;
       else if (task.status === "PARTIALLY_COMPLETED") values.PARTIAL += 1;
+      else if (task.status === "INVALIDATED") values.INVALIDATED += 1;
       else if (task.status === "FAILED") values.FAILED += 1;
       else if (task.status === "CANCELLED") values.CANCELLED += 1;
     }
@@ -176,7 +204,7 @@ export function AiMonitorPage() {
 
   const cancel = useMutation({
     mutationFn: () =>
-      api(`/api/projects/${projectId}/runs/${runId}/cancel`, { method: "POST", body: "{}" }),
+      api(`/api/projects/${projectId}/runs/${selectedRunId}/cancel`, { method: "POST", body: "{}" }),
     onSuccess: () => {
       monitor.refetch();
       detail.refetch();
@@ -184,7 +212,7 @@ export function AiMonitorPage() {
   });
   const resume = useMutation({
     mutationFn: () =>
-      api(`/api/projects/${projectId}/runs/${runId}/resume`, { method: "POST", body: "{}" }),
+      api(`/api/projects/${projectId}/runs/${selectedRunId}/resume`, { method: "POST", body: "{}" }),
     onSuccess: () => {
       monitor.refetch();
       detail.refetch();
@@ -202,9 +230,131 @@ export function AiMonitorPage() {
     }
   };
 
-  if (monitor.isLoading) return <Loading />;
+  const searchedRunChoices = runSearch.trim()
+    ? runChoices.filter((item) =>
+        [item.run_id, item.chapter_id, item.model, item.status, item.prompt_id]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(runSearch.trim().toLowerCase()),
+      )
+    : runChoices;
+  const visibleRunChoices =
+    selectedRunId && !searchedRunChoices.some((item) => item.run_id === selectedRunId)
+      ? [...searchedRunChoices, ...runChoices.filter((item) => item.run_id === selectedRunId)]
+      : searchedRunChoices;
+  const selectRun = (nextRunId: string) => {
+    if (!nextRunId || nextRunId === selectedRunId) return;
+    navigate(`/projects/${projectId}/ai-monitor/${nextRunId}`);
+  };
+  const header = (
+    <PageHeader
+      title={label("执行监控", "AI execution monitor")}
+      subtitle={
+        run
+          ? `${run.chapter_id} · ${run.model} · ${run.run_id}`
+          : selectedRunId || label("选择审校任务", "Select an audit run")
+      }
+      actions={
+        selectedRunId ? (
+          <>
+            <Link className="ta-button ta-button-ghost" to={`/runs/${projectId}/${selectedRunId}`}>
+              {label("返回任务", "Back to run")}
+            </Link>
+            <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}/results?runId=${selectedRunId}`}>
+              {label("查看结果", "Results")}
+            </Link>
+          </>
+        ) : null
+      }
+    />
+  );
+  const runBar = (
+    <div className="ta-monitor-run-bar" data-testid="monitor-run-bar">
+      <label className="ta-monitor-run-select">
+        <span>{label("当前审校任务", "Current audit run")}</span>
+        <select
+          aria-label={label("当前审校任务", "Current audit run")}
+          value={selectedRunId}
+          disabled={!runChoices.length && !selectedRunId}
+          onChange={(event) => selectRun(event.target.value)}
+        >
+          {!runChoices.length && !selectedRunId ? (
+            <option value="">
+              {projectRuns.isLoading
+                ? label("加载中…", "Loading…")
+                : label("暂无审校任务", "No audit runs")}
+            </option>
+          ) : null}
+          {selectedRunId && !visibleRunChoices.some((item) => item.run_id === selectedRunId) ? (
+            <option value={selectedRunId}>{shortRunId(selectedRunId)}</option>
+          ) : null}
+          {visibleRunChoices.map((item) => (
+            <option key={item.run_id} value={item.run_id}>
+              {shortRunId(item.run_id)} · {formatDate(item.created_at)} ·{" "}
+              {statusLabel(item.status, language)} · {item.chapter_id} · {item.model}
+            </option>
+          ))}
+        </select>
+      </label>
+      {runChoices.length > 8 ? (
+        <input
+          className="ta-monitor-run-search"
+          aria-label={label("搜索审校任务", "Search audit runs")}
+          value={runSearch}
+          onChange={(event) => setRunSearch(event.target.value)}
+          placeholder={label("搜索审校任务…", "Search audit runs…")}
+        />
+      ) : null}
+      {selectedRunId ? (
+        <small className="ta-monitor-run-id" title={selectedRunId}>
+          {selectedRunId}
+        </small>
+      ) : null}
+    </div>
+  );
+
+  if (!selectedRunId) {
+    return (
+      <>
+        {header}
+        {runBar}
+        {projectRuns.isLoading ? (
+          <Loading />
+        ) : projectRuns.isError ? (
+          <ErrorState
+            message={label("无法加载审校任务。", "Could not load audit runs.")}
+            onRetry={() => projectRuns.refetch()}
+          />
+        ) : (
+          <EmptyState
+            title={label("还没有审校任务", "No audit runs yet")}
+            hint={label(
+              "在审校工作台创建审校任务后，可在此查看执行监控。",
+              "Create an audit run from the review workbench to monitor it here.",
+            )}
+          />
+        )}
+      </>
+    );
+  }
+  if (monitor.isLoading) {
+    return (
+      <>
+        {header}
+        {runBar}
+        <Loading />
+      </>
+    );
+  }
   if (monitor.isError || !monitor.data) {
-    return <ErrorState message={t("run.noRun")} onRetry={() => monitor.refetch()} />;
+    return (
+      <>
+        {header}
+        {runBar}
+        <ErrorState message={t("run.noRun")} onRetry={() => monitor.refetch()} />
+      </>
+    );
   }
 
   const finished = (summary?.succeeded_tasks || 0) + (summary?.partially_completed_tasks || 0) + (summary?.failed_tasks || 0) + (summary?.cancelled_tasks || 0);
@@ -219,26 +369,17 @@ export function AiMonitorPage() {
 
   return (
     <>
-      <PageHeader
-        title={label("执行监控", "AI execution monitor")}
-        subtitle={run ? `${run.chapter_id} · ${run.model} · ${run.run_id}` : runId}
-        actions={
-          <>
-            <Link className="ta-button ta-button-ghost" to={`/runs/${projectId}/${runId}`}>
-              {label("返回任务", "Back to run")}
-            </Link>
-            <Link className="ta-button ta-button-secondary" to={`/results/${projectId}/${runId}`}>
-              {label("查看结果", "Results")}
-            </Link>
-          </>
-        }
-      />
+      {header}
+      {runBar}
       {error ? <ErrorState message={(error as Error).message} /> : null}
       <Card title={label("任务总览", "Run overview")}>
         <div className="ta-monitor-summary">
           <div className="ta-monitor-summary-main">
             <StatusBadge value={run?.status} />
             <Badge tone="neutral">{label("任务", "Tasks")}: {formatNumber(summary?.total_tasks || 0)}</Badge>
+            {summary?.invalidated_tasks ? (
+              <Badge tone="warning">{label("已失效", "Invalidated")}: {formatNumber(summary.invalidated_tasks)}</Badge>
+            ) : null}
             <Badge tone={summary?.active_tasks ? "accent" : "neutral"}>{label("活跃", "Active")}: {formatNumber(summary?.active_tasks || 0)}</Badge>
             <Badge tone="neutral">{label("排队", "Queued")}: {formatNumber(summary?.queued_tasks || 0)}</Badge>
             <Badge tone={summary?.partially_completed_tasks ? "warning" : "neutral"}>{label("部分完成", "Partial")}: {formatNumber(summary?.partially_completed_tasks || 0)}</Badge>
@@ -275,6 +416,7 @@ export function AiMonitorPage() {
               ["ACTIVE", label("执行中", "Active")],
               ["SUCCEEDED", label("完成", "Done")],
               ["PARTIAL", label("部分", "Partial")],
+              ["INVALIDATED", label("已失效", "Invalidated")],
               ["FAILED", label("失败", "Failed")],
               ["CANCELLED", label("取消", "Cancelled")],
             ] as const).map(([key, text]) => (
@@ -312,6 +454,14 @@ export function AiMonitorPage() {
                       <span>{task.chapter_id}</span>
                       <span>{label("尝试", "Attempt")} {task.attempt}/{task.max_attempts}</span>
                       {task.worker ? <span>{task.worker}</span> : null}
+                      {task.parent_task_id ? (
+                        <span>{label("拆分自", "Split from")} {shortRunId(task.parent_task_id)}</span>
+                      ) : null}
+                      {Array.isArray(task.recovery?.children) && task.recovery.children.length ? (
+                        <span>
+                          {label("子任务", "Children")} {task.recovery.children.length}
+                        </span>
+                      ) : null}
                       {task.structural_window ? (
                         <span>
                           {label("段落组", "Groups")} {task.structural_window.group_count}

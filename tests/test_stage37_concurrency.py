@@ -344,7 +344,7 @@ def _build_alignment_env(tmp_path: Path, provider, *, count: int = 8):
 
 # --------------------------------------------------------------------------- configuration
 def test_concurrency_constants_and_schema_defaults_and_bounds() -> None:
-    assert PRODUCT_VERSION == "0.1.0-beta.3"
+    assert PRODUCT_VERSION == "0.1.0-beta.4"
     assert __version__ == "0.1.0"
     assert DEFAULT_CONCURRENCY == 4
     assert MIN_CONCURRENCY == 1

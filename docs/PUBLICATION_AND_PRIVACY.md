@@ -80,7 +80,7 @@ Historical reports that contain original absolute paths remain local-only.
 - Default branch: `main`.
 - Initial commit: `e345564a92d67d484b5e48bc966d8dbb8bc36bdf`.
 - Tags/Releases: `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3` are published
-  pre-releases; beta.3 is the current product version.
+  pre-releases; `v0.1.0-beta.4` is the current product version.
 - The published history contains audited source commits; no real credentials,
   user databases, books or historical run data were found in it.
 - No force push, tag overwrite or history rewrite is performed. If a real

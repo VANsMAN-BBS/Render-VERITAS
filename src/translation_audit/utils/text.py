@@ -170,10 +170,46 @@ def char_ngram_jaccard(left: str, right: str, n: int = 2) -> float:
     return intersection / union if union else 0.0
 
 
+_DECORATIVE_WRAPPER_PAIRS = {
+    "[": "]",
+    "［": "］",
+    "【": "】",
+    "〔": "〕",
+    "〖": "〗",
+    "〈": "〉",
+    "《": "》",
+    "「": "」",
+    "『": "』",
+    "(": ")",
+    "（": "）",
+    "{": "}",
+}
+
+
+def strip_decorative_wrappers(value: str) -> str:
+    """Strip only symmetric outer decorative wrappers, preserving inner text.
+
+    Used conservatively for heading/label classification and chapter-boundary
+    detection.  It never mutates stored paragraph text or evidence quotes.
+    Unbalanced or one-sided brackets are returned unchanged.
+    """
+
+    text = value.strip()
+    while len(text) >= 2:
+        closing = _DECORATIVE_WRAPPER_PAIRS.get(text[0])
+        if closing is None or text[-1] != closing:
+            break
+        inner = text[1:-1].strip()
+        if not inner:
+            break
+        text = inner
+    return text
+
+
 def normalize_chapter_label(value: str) -> str:
     """Normalize a navigation label for comparisons."""
 
-    text = normalize_for_match(value)
+    text = normalize_for_match(strip_decorative_wrappers(value or ""))
     text = re.sub(r"^(chapter|chap\.?|第)\s*", "", text)
     text = re.sub(r"[^0-9a-z\u3400-\u9fff]+", " ", text)
     return _WHITESPACE_RE.sub(" ", text).strip()

@@ -81,6 +81,7 @@ export function StatusBadge({ value }: { value?: string | null }) {
   const normalized = (value || "UNKNOWN").toUpperCase();
   const tone =
     normalized === "PARTIALLY_COMPLETED" || normalized === "CANCEL_REQUESTED" || normalized === "COMPLETED_WITH_ERRORS"
+      || normalized === "INVALIDATED"
       ? "warning"
       : normalized.includes("COMPLETE") || normalized.includes("SUCCEEDED") || normalized === "EXTRACTED"
         ? "success"

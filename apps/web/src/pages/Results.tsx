@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, download } from "../api/client";
 import type { ContextSide, Issue, ReportDataset, Run } from "../api/types";
 import { useI18n } from "../i18n";
@@ -224,6 +224,18 @@ function severityText(level: number, zh: boolean): string {
   return (zh ? zhLabels : enLabels)[level] || String(level);
 }
 
+function parseSeverityParam(value: string | null): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : null;
+}
+
+interface RunFilterState {
+  severity: number | null;
+  category: string;
+  q: string;
+}
+
 function ResultsOverview({
   run,
   issues,
@@ -325,37 +337,51 @@ function ResultsOverview({
 }
 
 export function ResultsPage() {
-  const { t, language, formatNumber } = useI18n();
+  const { t, language, formatNumber, formatDate } = useI18n();
   const zh = language === "zh-CN";
-  const { projectId = "", runId = "" } = useParams();
+  const { projectId = "", runId: routeRunId = "" } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
   const setLastRunId = useAppStore((state) => state.setLastRunId);
   const [searchParams, setSearchParams] = useSearchParams();
+  const routeIsLegacyResults = location.pathname.startsWith("/results/");
+  const queryRunId = searchParams.get("runId") || "";
   const requestedIssue = searchParams.get("issue");
+  const severity = parseSeverityParam(searchParams.get("severity"));
+  const category = searchParams.get("category") || "";
+  const query = searchParams.get("q") || "";
   const lastRequestedIssue = useRef<string | null>(null);
-  const [severity, setSeverity] = useState<number | null>(null);
-  const [category, setCategory] = useState("");
-  const [query, setQuery] = useState("");
+  const filtersByRun = useRef<Record<string, RunFilterState>>({});
   const [selectedId, setSelectedId] = useState<string | null>(requestedIssue);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const run = useQuery({
-    queryKey: ["run", projectId, runId],
-    queryFn: () => api<Run>(`/api/projects/${projectId}/runs/${runId}`),
-    enabled: Boolean(projectId && runId),
-    retry: false,
-  });
   const projectRuns = useQuery({
     queryKey: ["runs", projectId],
     queryFn: () => api<Run[]>(`/api/projects/${projectId}/runs`),
     enabled: Boolean(projectId),
     retry: false,
   });
-  const runOptions = Array.isArray(projectRuns.data) ? projectRuns.data : [];
+  const projectRunChoices = Array.isArray(projectRuns.data) ? projectRuns.data : [];
+  const effectiveRunId =
+    routeRunId || queryRunId || projectRunChoices[0]?.run_id || "";
+  const run = useQuery({
+    queryKey: ["run", projectId, effectiveRunId],
+    queryFn: () => api<Run>(`/api/projects/${projectId}/runs/${effectiveRunId}`),
+    enabled: Boolean(projectId && effectiveRunId),
+    retry: false,
+  });
+  const runChoices = projectRunChoices.length
+    ? projectRunChoices
+    : run.data
+      ? [run.data]
+      : [];
   const report = useQuery({
-    queryKey: ["report-dataset", projectId, runId],
-    queryFn: () => api<ReportDataset>(`/api/projects/${projectId}/runs/${runId}/report-dataset`),
-    enabled: Boolean(projectId && runId),
+    queryKey: ["report-dataset", projectId, effectiveRunId],
+    queryFn: () =>
+      api<ReportDataset>(
+        `/api/projects/${projectId}/runs/${effectiveRunId}/report-dataset`,
+      ),
+    enabled: Boolean(projectId && effectiveRunId),
     retry: false,
   });
   const issues = report.data?.issues || [];
@@ -394,135 +420,286 @@ export function ResultsPage() {
       }),
     [issues, severity, category, query],
   );
+
+  const writeParams = (
+    changes: Record<string, string | null>,
+    options: { replace?: boolean } = { replace: true },
+  ) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value == null || value === "") next.delete(key);
+      else next.set(key, value);
+    }
+    setSearchParams(next, { replace: options.replace ?? true });
+  };
+
   useEffect(() => {
     if (projectId) setCurrentProjectId(projectId);
-    if (projectId && runId) setLastRunId(runId, projectId);
-  }, [projectId, runId, setCurrentProjectId, setLastRunId]);
+    if (projectId && effectiveRunId) setLastRunId(effectiveRunId, projectId);
+  }, [projectId, effectiveRunId, setCurrentProjectId, setLastRunId]);
+
+  // Keep the project-scoped route bookmarkable with an explicit runId.
+  useEffect(() => {
+    if (!effectiveRunId || routeRunId || queryRunId) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("runId", effectiveRunId);
+    setSearchParams(next, { replace: true });
+  }, [effectiveRunId, routeRunId, queryRunId, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!effectiveRunId) return;
+    filtersByRun.current[effectiveRunId] = { severity, category, q: query };
+  }, [effectiveRunId, severity, category, query]);
+
+  // Switching tasks must not keep a category that has no options in the new run.
+  useEffect(() => {
+    if (!report.data || !category) return;
+    if (!categories.includes(category)) {
+      writeParams({ category: null });
+    }
+  }, [report.data, categories, category]);
+
+  useEffect(() => {
+    const issueParam = searchParams.get("issue");
+    setSelectedId(issueParam);
+    lastRequestedIssue.current = issueParam;
+  }, [effectiveRunId]);
+
   useEffect(() => {
     if (!requestedIssue || requestedIssue === lastRequestedIssue.current) return;
     lastRequestedIssue.current = requestedIssue;
     if (issues.some((issue) => issue.issue_id === requestedIssue)) setSelectedId(requestedIssue);
   }, [requestedIssue, issues]);
+
   useEffect(() => {
     if (!selectedId && filtered.length) setSelectedId(filtered[0].issue_id);
     if (selectedId && !filtered.some((issue) => issue.issue_id === selectedId)) {
       setSelectedId(filtered[0]?.issue_id || null);
     }
   }, [filtered, selectedId]);
+
   const selected = filtered.find((issue) => issue.issue_id === selectedId) || null;
   const maxFilteredSeverity = filtered.reduce((max, issue) => Math.max(max, issue.severity || 0), 0);
-  const runChoices = runOptions.length ? runOptions : run.data ? [run.data] : [];
+
+  const selectRun = (nextRunId: string) => {
+    if (!nextRunId || nextRunId === effectiveRunId) return;
+    if (effectiveRunId) {
+      filtersByRun.current[effectiveRunId] = { severity, category, q: query };
+    }
+    const saved = filtersByRun.current[nextRunId] || {
+      severity: null,
+      category: "",
+      q: "",
+    };
+    const next = new URLSearchParams();
+    if (routeIsLegacyResults) {
+      if (saved.severity != null) next.set("severity", String(saved.severity));
+      if (saved.category) next.set("category", saved.category);
+      if (saved.q) next.set("q", saved.q);
+      navigate(
+        `/results/${projectId}/${nextRunId}${next.toString() ? `?${next.toString()}` : ""}`,
+      );
+      return;
+    }
+    next.set("runId", nextRunId);
+    if (saved.severity != null) next.set("severity", String(saved.severity));
+    if (saved.category) next.set("category", saved.category);
+    if (saved.q) next.set("q", saved.q);
+    navigate(`/projects/${projectId}/results?${next.toString()}`);
+  };
 
   const selectIssue = (issueId: string) => {
     setSelectedId(issueId);
-    const next = new URLSearchParams(searchParams);
-    next.set("issue", issueId);
-    lastRequestedIssue.current = issueId;
-    setSearchParams(next, { replace: true });
+    writeParams({ issue: issueId }, { replace: true });
   };
 
   const exportReport = async (format: "json" | "md") => {
+    if (!effectiveRunId) return;
     try {
       setDownloadError(null);
-      await download(`/api/projects/${projectId}/runs/${runId}/report/${format}`, `${runId}_report.${format}`);
+      await download(
+        `/api/projects/${projectId}/runs/${effectiveRunId}/report/${format}`,
+        `${effectiveRunId}_report.${format}`,
+      );
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : t("error.generic"));
     }
   };
 
-  if (report.isLoading) return <Loading />;
-  if (report.isError) return <ErrorState message={t("results.noRun")} onRetry={() => report.refetch()} />;
+  const hasSelectedRunChoice = runChoices.some(
+    (item) => item.run_id === effectiveRunId,
+  );
+
+  const toolbar = (
+    <div className="ta-results-toolbar" data-testid="results-toolbar">
+      <div className="ta-results-toolbar-fields">
+        <label className="ta-results-control">
+          <span>{t("results.task")}</span>
+          <select
+            aria-label={t("results.task")}
+            value={effectiveRunId}
+            disabled={!runChoices.length}
+            onChange={(event) => selectRun(event.target.value)}
+          >
+            {!runChoices.length ? (
+              <option value="">{zh ? "暂无审校任务" : "No audit runs"}</option>
+            ) : null}
+            {effectiveRunId && !hasSelectedRunChoice ? (
+              <option value={effectiveRunId}>{effectiveRunId}</option>
+            ) : null}
+            {runChoices.map((item) => (
+              <option key={item.run_id} value={item.run_id}>
+                {item.run_id} · {item.chapter_id} · {statusLabel(item.status, language)}
+                {item.created_at ? ` · ${formatDate(item.created_at)}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ta-results-control">
+          <span>{t("results.severity")}</span>
+          <select
+            aria-label={t("results.severity")}
+            value={severity ?? ""}
+            disabled={!effectiveRunId}
+            onChange={(event) =>
+              writeParams({ severity: event.target.value || null })
+            }
+          >
+            <option value="">{t("results.allSeverities")}</option>
+            {[1, 2, 3, 4, 5].map((level) => (
+              <option key={level} value={level}>
+                {severityText(level, zh)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ta-results-control">
+          <span>{t("results.category")}</span>
+          <select
+            aria-label={t("results.category")}
+            value={category}
+            disabled={!effectiveRunId || categories.length === 0}
+            onChange={(event) =>
+              writeParams({ category: event.target.value || null })
+            }
+          >
+            <option value="">{t("common.all")}</option>
+            {category && !categories.includes(category) ? (
+              <option value={category}>
+                {localizedLabel(CATEGORY_LABELS, category, zh)}
+              </option>
+            ) : null}
+            {categories.map((code) => (
+              <option key={code} value={code}>
+                {localizedLabel(CATEGORY_LABELS, code, zh)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ta-results-control ta-results-search">
+          <span>{t("common.search")}</span>
+          <input
+            aria-label={t("common.search")}
+            value={query}
+            disabled={!effectiveRunId}
+            onChange={(event) => writeParams({ q: event.target.value || null })}
+            placeholder={t("results.searchPlaceholder")}
+          />
+        </label>
+      </div>
+      <span className="ta-results-count">
+        {formatNumber(filtered.length)} / {formatNumber(issues.length)} {t("results.issues")}
+      </span>
+    </div>
+  );
 
   return (
     <>
       <PageHeader
         title={t("results.title")}
-        subtitle={`${run.data?.chapter_id || ""} · ${run.data?.model || ""}`}
+        subtitle={
+          run.data
+            ? `${run.data.chapter_id} · ${run.data.model}`
+            : effectiveRunId
+              ? effectiveRunId
+              : zh
+                ? "选择审校任务查看结果"
+                : "Select an audit run to view results"
+        }
         actions={
           <>
-            <Button variant="secondary" onClick={() => exportReport("json")}>{t("results.exportJson")}</Button>
-            <Button variant="secondary" onClick={() => exportReport("md")}>{t("results.exportMarkdown")}</Button>
-            <Link className="ta-button ta-button-ghost" to={`/runs/${projectId}/${runId}`}>{t("results.backToRun")}</Link>
+            <Button
+              variant="secondary"
+              disabled={!effectiveRunId}
+              onClick={() => exportReport("json")}
+            >
+              {t("results.exportJson")}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!effectiveRunId}
+              onClick={() => exportReport("md")}
+            >
+              {t("results.exportMarkdown")}
+            </Button>
+            {effectiveRunId ? (
+              <Link
+                className="ta-button ta-button-ghost"
+                to={`/runs/${projectId}/${effectiveRunId}`}
+              >
+                {t("results.backToRun")}
+              </Link>
+            ) : null}
           </>
         }
       />
+      {toolbar}
       {downloadError ? <ErrorState message={downloadError} /> : null}
-      {issues.length === 0 ? (
-        <>
-          <ResultsOverview
-            run={run.data}
-            issues={issues}
-            zh={zh}
-            severity={severity}
-            category={category}
-            onSeverity={setSeverity}
-            onCategory={setCategory}
-            formatNumber={formatNumber}
+      {!effectiveRunId ? (
+        projectRuns.isLoading ? (
+          <Loading />
+        ) : projectRuns.isError ? (
+          <ErrorState
+            message={t("results.noRun")}
+            onRetry={() => projectRuns.refetch()}
           />
-          <EmptyState title={t("results.noIssues")} />
-        </>
+        ) : (
+          <EmptyState
+            title={t("results.noRun")}
+            hint={zh ? "该项目还没有审校任务。" : "This project has no audit runs yet."}
+          />
+        )
+      ) : report.isLoading ? (
+        <Loading />
+      ) : report.isError ? (
+        <ErrorState message={t("results.noRun")} onRetry={() => report.refetch()} />
       ) : (
         <>
-          <div className="ta-results-toolbar">
-            <div className="ta-results-toolbar-fields">
-              <label className="ta-results-control">
-                <span>{t("results.task")}</span>
-                <select
-                  value={runId}
-                  onChange={(event) => {
-                    if (event.target.value !== runId) navigate(`/results/${projectId}/${event.target.value}`);
-                  }}
-                >
-                  {runChoices.map((item) => (
-                    <option key={item.run_id} value={item.run_id}>
-                      {item.run_id} · {item.chapter_id} · {statusLabel(item.status, language)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ta-results-control">
-                <span>{t("results.severity")}</span>
-                <select value={severity ?? ""} onChange={(event) => setSeverity(event.target.value ? Number(event.target.value) : null)}>
-                  <option value="">{t("results.allSeverities")}</option>
-                  {[1, 2, 3, 4, 5].map((level) => <option key={level} value={level}>{severityText(level, zh)}</option>)}
-                </select>
-              </label>
-              <label className="ta-results-control">
-                <span>{t("results.category")}</span>
-                <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                  <option value="">{t("common.all")}</option>
-                  {categories.map((code) => (
-                    <option key={code} value={code}>{localizedLabel(CATEGORY_LABELS, code, zh)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="ta-results-control ta-results-search">
-                <span>{t("common.search")}</span>
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("results.searchPlaceholder")} />
-              </label>
-            </div>
-            <span className="ta-results-count">
-              {formatNumber(filtered.length)} / {formatNumber(issues.length)} {t("results.issues")}
-            </span>
-          </div>
           <ResultsOverview
             run={run.data}
             issues={issues}
             zh={zh}
             severity={severity}
             category={category}
-            onSeverity={setSeverity}
-            onCategory={setCategory}
+            onSeverity={(value) =>
+              writeParams({ severity: value == null ? null : String(value) })
+            }
+            onCategory={(value) =>
+              writeParams({ category: value || null })
+            }
             formatNumber={formatNumber}
           />
-          <div className="ta-results-layout">
-            <Card
-              title={
-                <span className={`ta-issue-count severity-${maxFilteredSeverity || 1}`}>
-                  {formatNumber(filtered.length)} {zh ? "个问题" : "issues"}
-                </span>
-              }
-            >
+          {issues.length === 0 ? (
+            <EmptyState title={t("results.noIssues")} />
+          ) : (
+            <div className="ta-results-layout">
+              <Card
+                title={
+                  <span className={`ta-issue-count severity-${maxFilteredSeverity || 1}`}>
+                    {formatNumber(filtered.length)} {zh ? "个问题" : "issues"}
+                  </span>
+                }
+              >
               <div className="ta-issue-list">
                 {filtered.map((issue) => (
                   <button
@@ -553,8 +730,8 @@ export function ResultsPage() {
                       <span className={`ta-severity severity-${selected.severity}`} title={`${zh ? "严重程度" : "Severity"} ${selected.severity}`}>{selected.severity}</span>
                       <Badge tone="neutral">{t("results.confidence")}: {Math.round(selected.confidence * 100)}%</Badge>
                       {!selected.language_status ? <Badge tone="neutral">{zh ? "历史结果" : "Historical"}</Badge> : null}
-                      <Link className="ta-button ta-button-ghost ta-button-compact" to={alignmentLink(projectId, runId, selected)}>
-                        {zh ? "对照查看" : "Open alignment"}
+                      <Link className="ta-button ta-button-ghost ta-button-compact" to={alignmentLink(projectId, effectiveRunId, selected)}>
+                        {zh ? "在原文里查看" : "View in source"}
                       </Link>
                     </div>
                   </div>
@@ -678,7 +855,8 @@ export function ResultsPage() {
               </div>
             ) : <EmptyState title={t("results.selectedIssue")} />}
           </Card>
-        </div>
+            </div>
+          )}
         </>
       )}
     </>

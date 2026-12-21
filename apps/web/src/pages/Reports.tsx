@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, download } from "../api/client";
 import type { Project, Run } from "../api/types";
 import { useI18n } from "../i18n";
@@ -9,9 +9,14 @@ import { Button, Card, EmptyState, ErrorState, Loading, PageHeader, StatusBadge 
 
 export function ReportsPage() {
   const { t, formatDate } = useI18n();
+  const params = useParams();
+  const routeProjectId = params.projectId || "";
   const storedProjectId = useAppStore((state) => state.currentProjectId);
-  const [projectId, setProjectId] = useState(storedProjectId || "");
+  const [projectId, setProjectId] = useState(routeProjectId || storedProjectId || "");
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api<Project[]>("/api/projects") });
+  useEffect(() => {
+    if (routeProjectId) setProjectId(routeProjectId);
+  }, [routeProjectId]);
   const runs = useQuery({
     queryKey: ["runs", projectId],
     queryFn: () => api<Run[]>(`/api/projects/${projectId}/runs`),
@@ -22,18 +27,27 @@ export function ReportsPage() {
     if (!projectId && projects.data?.length) setProjectId(projects.data[0].project_id);
   }, [projectId, projects.data]);
   if (projects.isLoading) return <Loading />;
-  const items = runs.data || [];
+  const items = Array.isArray(runs.data) ? runs.data : [];
   return (
     <>
       <PageHeader title={t("reports.title")} subtitle={t("reports.subtitle")} />
       <Card title={t("reports.runs")}>
         <div className="ta-form-inline">
-          <label className="ta-field">
-            <span className="ta-field-label">{t("reports.selectProject")}</span>
-            <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-              {(projects.data || []).map((project) => <option key={project.project_id} value={project.project_id}>{project.name}</option>)}
-            </select>
-          </label>
+          {routeProjectId ? null : (
+            <label className="ta-field">
+              <span className="ta-field-label">{t("reports.selectProject")}</span>
+              <select
+                value={projectId}
+                onChange={(event) => setProjectId(event.target.value)}
+              >
+                {(projects.data || []).map((project) => (
+                  <option key={project.project_id} value={project.project_id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Button variant="secondary" onClick={() => runs.refetch()}>{t("common.refresh")}</Button>
         </div>
         {runs.isError ? <ErrorState message={t("error.run_not_found")} onRetry={() => runs.refetch()} /> : null}
@@ -58,7 +72,7 @@ export function ReportsPage() {
                     <td>{formatDate(run.created_at)}</td>
                     <td>
                       <div className="ta-row-actions">
-                        <Link className="ta-button ta-button-secondary" to={`/results/${projectId}/${run.run_id}`}>{t("reports.openReport")}</Link>
+                        <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}/results?runId=${run.run_id}`}>{t("reports.openReport")}</Link>
                         <Button variant="ghost" onClick={() => download(`/api/projects/${projectId}/runs/${run.run_id}/report/json`, `${run.run_id}_report.json`)}>{t("results.exportJson")}</Button>
                         <Button variant="ghost" onClick={() => download(`/api/projects/${projectId}/runs/${run.run_id}/report/md`, `${run.run_id}_report.md`)}>{t("results.exportMarkdown")}</Button>
                       </div>

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Iterable
 
 APP_MIGRATIONS: list[tuple[int, str]] = [
@@ -659,33 +662,80 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+_MIGRATION_LOCKS: dict[str, threading.RLock] = {}
+_MIGRATION_LOCKS_GUARD = threading.Lock()
+
+
+def migration_lock_for_path(path: str | Path) -> threading.RLock:
+    """Return the process-wide migration lock for one database file."""
+
+    key = os.path.normcase(os.path.abspath(os.fspath(path)))
+    with _MIGRATION_LOCKS_GUARD:
+        lock = _MIGRATION_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _MIGRATION_LOCKS[key] = lock
+        return lock
+
+
+def _migration_lock(connection: sqlite3.Connection) -> threading.RLock:
+    """Serialize migration checks per database file across threads/instances.
+
+    Each ProjectDatabase/AppDatabase instance owns a per-thread SQLite
+    connection, but multiple instances can point at the same database file and
+    open/migrate it concurrently (for example a read request opening a project
+    database while the creating request is still applying its first
+    migration). The registry lock covers only the short migration section, not
+    normal queries.
+    """
+
+    path = ""
+    try:
+        rows = connection.execute("PRAGMA database_list").fetchall()
+        for row in rows:
+            if str(row[1]) == "main":
+                path = str(row[2] or "")
+                break
+    except sqlite3.Error:
+        path = ""
+    if path:
+        return migration_lock_for_path(path)
+    with _MIGRATION_LOCKS_GUARD:
+        lock = _MIGRATION_LOCKS.get(f"connection:{id(connection)}")
+        if lock is None:
+            lock = threading.RLock()
+            _MIGRATION_LOCKS[f"connection:{id(connection)}"] = lock
+        return lock
+
+
 def apply_migrations(
     connection: sqlite3.Connection,
     migrations: Iterable[tuple[int, str]],
     label: str,
 ) -> None:
-    connection.execute(
-        "CREATE TABLE IF NOT EXISTS schema_migrations ("
-        "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
-    )
-    applied = {
-        int(row[0])
-        for row in connection.execute("SELECT version FROM schema_migrations").fetchall()
-    }
-    for version, sql in migrations:
-        if version in applied:
-            continue
-        statements = [item.strip() for item in sql.split(";") if item.strip()]
-        try:
-            with connection:
-                for statement in statements:
-                    connection.execute(statement)
-                connection.execute(
-                    "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-                    (version, _now()),
-                )
-        except sqlite3.Error as exc:
-            raise RuntimeError(f"{label} migration {version} failed: {exc}") from exc
+    with _migration_lock(connection):
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        applied = {
+            int(row[0])
+            for row in connection.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        for version, sql in migrations:
+            if version in applied:
+                continue
+            statements = [item.strip() for item in sql.split(";") if item.strip()]
+            try:
+                with connection:
+                    for statement in statements:
+                        connection.execute(statement)
+                    connection.execute(
+                        "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                        (version, _now()),
+                    )
+            except sqlite3.Error as exc:
+                raise RuntimeError(f"{label} migration {version} failed: {exc}") from exc
 
 
 __all__ = [

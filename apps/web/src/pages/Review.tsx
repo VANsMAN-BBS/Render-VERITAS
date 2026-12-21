@@ -175,7 +175,7 @@ export function ReviewPage() {
             {noAlignment ? (
               <div className="ta-callout ta-callout-warning">
                 <span>{label("该项目尚未完成章节对齐。", "Chapter alignment has not been completed for this project.")}</span>
-                <Link to={`/projects/${projectId}/alignment`}>{label("前往对齐校准", "Open alignment calibration")}</Link>
+                <Link to={`/projects/${projectId}/alignment`}>{label("打开原译对照", "Open source & translation")}</Link>
               </div>
             ) : null}
             <div className="ta-form-actions">

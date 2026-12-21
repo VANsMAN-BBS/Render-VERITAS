@@ -164,6 +164,7 @@ export interface Run {
   task_count: number;
   succeeded_tasks: number;
   partially_completed_tasks?: number;
+  invalidated_tasks?: number;
   failed_tasks: number;
   validation_failures: number;
   issue_count: number;
@@ -200,8 +201,12 @@ export interface RunTask {
   provider_model?: string | null;
   failure_stage?: string | null;
   failure_code?: string | null;
+  failure_category?: string | null;
   retryable?: boolean | null;
   cancel_requested?: boolean;
+  invalidated?: boolean;
+  parent_task_id?: string | null;
+  recovery?: Record<string, unknown>;
 }
 
 export interface MonitorPreviewMeta {
@@ -216,6 +221,13 @@ export interface MonitorPreviewMeta {
 
 export interface MonitorAttempt {
   attempt: number;
+  attempt_id?: string | null;
+  validation_result?: string | null;
+  retry_decision?: string | null;
+  retry_reason?: string | null;
+  error_category?: string | null;
+  output_truncated?: boolean;
+  provider_finish_reason?: string | null;
   usage: Record<string, unknown>;
   cancelled: boolean;
   failure: Record<string, unknown>;
@@ -239,8 +251,12 @@ export interface MonitorTask {
   error_message?: string | null;
   failure_stage?: string | null;
   failure_code?: string | null;
+  failure_category?: string | null;
   retryable?: boolean | null;
   cancel_requested: boolean;
+  invalidated?: boolean;
+  parent_task_id?: string | null;
+  recovery?: Record<string, unknown>;
   response_path?: string | null;
   validated_path?: string | null;
   streaming: {
@@ -302,6 +318,8 @@ export interface MonitorResponse {
   };
   summary: {
     total_tasks: number;
+    raw_total_tasks?: number;
+    invalidated_tasks?: number;
     queued_tasks: number;
     active_tasks: number;
     succeeded_tasks: number;

@@ -78,6 +78,9 @@ export function RunProgressPage() {
       manifest.final_task_counts?.partially_completed ??
       0
   );
+  const invalidatedTasks = Number(
+    data.invalidated_tasks ?? manifest.final_task_counts?.invalidated ?? 0
+  );
   const finished = data.succeeded_tasks + partialTasks + data.failed_tasks + cancelledTasks;
   const progress = data.task_count ? (finished / data.task_count) * 100 : 0;
   const started = data.started_at ? new Date(data.started_at).getTime() : null;
@@ -96,7 +99,7 @@ export function RunProgressPage() {
         subtitle={`${data.chapter_id} · ${data.model} · ${data.run_id}`}
         actions={
           <>
-            <Link className="ta-button ta-button-secondary" to={`/results/${projectId}/${runId}`}>{t("run.openResults")}</Link>
+            <Link className="ta-button ta-button-secondary" to={`/projects/${projectId}/results?runId=${runId}`}>{t("run.openResults")}</Link>
             <Link className="ta-button ta-button-ghost" to={`/projects/${projectId}/ai-monitor/${runId}`}>
               {label("执行监控", "AI monitor")}
             </Link>
@@ -106,6 +109,7 @@ export function RunProgressPage() {
       <div className="ta-summary-bar">
         <StatusBadge value={data.status} />
         <Badge tone={data.issue_count ? "warning" : "neutral"}>{t("results.issues")}: {formatNumber(data.issue_count)}</Badge>
+        {invalidatedTasks ? <Badge tone="warning">{label("已失效（已重新拆分）", "Invalidated (split)")}: {formatNumber(invalidatedTasks)}</Badge> : null}
         {cancellation ? <Badge tone="warning">{label("用户已取消", "Cancelled by user")} · {String(cancellation.requested_at || "")}</Badge> : null}
         {cancellation?.after_start ? <Badge tone="warning">{label("任务启动后取消，需重新规划", "Cancelled after start; rebuild required")}</Badge> : null}
       </div>
@@ -150,7 +154,7 @@ export function RunProgressPage() {
               <tbody>
                 {taskItems.map((task) => (
                   <tr key={task.task_id}>
-                    <td><code className="ta-mono">{task.window_id}</code><br /><small>{task.task_id}</small></td>
+                    <td><code className="ta-mono">{task.window_id}</code><br /><small>{task.task_id}</small>{task.parent_task_id ? <><br /><small>{label("拆分自", "Split from")} {task.parent_task_id}</small></> : null}</td>
                     <td><StatusBadge value={task.status} /></td>
                     <td>{task.attempt}{task.cancel_requested ? <><br /><small>{label("取消请求中", "cancel requested")}</small></> : null}</td>
                     <td>{formatNumber(task.input_tokens)} / {formatNumber(task.output_tokens)}</td>

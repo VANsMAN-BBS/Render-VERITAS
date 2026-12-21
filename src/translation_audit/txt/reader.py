@@ -24,13 +24,36 @@ _NUMBER_WORDS = (
     r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
     r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)"
 )
-_CHAPTER_PATTERN = re.compile(
-    r"(?mi)^(?:"
-    r"chapter[ \t]+(?:[0-9]+|[ivxlcdm]+|" + _NUMBER_WORDS + r"(?:[ \t-]+" + _NUMBER_WORDS + r")?)"
+_CHAPTER_CORE = (
+    r"(?:chapter[ \t]+(?:[0-9]+|[ivxlcdm]+|" + _NUMBER_WORDS + r"(?:[ \t-]+" + _NUMBER_WORDS + r")?)"
     r"|第\s*[0-9一二三四五六七八九十百千]+\s*[章节回卷部篇]"
     r"|(?:序言|前言|序章|楔子|后记|尾声|附录)"
-    r"|(?:prologue|epilogue|appendix|introduction|preface|foreword)"
-    r")[^\S\r\n]*[^\r\n]{0,80}$"
+    r"|(?:prologue|epilogue|appendix|introduction|preface|foreword))"
+)
+_CHAPTER_WRAPPERS = (
+    ("[", "]"),
+    ("［", "］"),
+    ("【", "】"),
+    ("〔", "〕"),
+    ("〖", "〗"),
+    ("〈", "〉"),
+    ("(", ")"),
+    ("（", "）"),
+)
+_CHAPTER_WRAPPED = "|".join(
+    re.escape(left)
+    + r"[ \t\u3000]*"
+    + _CHAPTER_CORE
+    + r"[ \t\u3000]*"
+    + re.escape(right)
+    for left, right in _CHAPTER_WRAPPERS
+)
+_CHAPTER_PATTERN = re.compile(
+    r"(?mi)^(?:"
+    + _CHAPTER_CORE
+    + r"|"
+    + _CHAPTER_WRAPPED
+    + r")[^\S\r\n]*[^\r\n]{0,80}$"
 )
 
 _INDENT_RE = re.compile(r"^[ \t\u3000\u00a0\u2000-\u200a\u202f\u205f]+")

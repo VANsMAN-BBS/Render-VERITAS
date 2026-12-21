@@ -42,6 +42,7 @@ class TaskExecutionResult:
     streaming_used: bool = False
     first_token_ms: float | None = None
     preview_path: str | None = None
+    finish_reason: str | None = None
 
 
 class _PreviewWriter:
@@ -732,7 +733,6 @@ class TaskExecutor:
                         "finish_reason": result.finish_reason,
                     },
                 )
-            salvaged_validation = None
             if result.truncated:
                 content_text = result.content or ""
                 reasoning_text = result.reasoning_content or ""
@@ -800,32 +800,10 @@ class TaskExecutor:
                     "request": request_meta,
                     "saved_at": utc_now(),
                 }
-                # A truncated response can still contain a complete JSON
-                # object (the cut can fall after the closing brace). Keep the
-                # independently validated issues, but never invent missing
-                # content or pretend the task is fully complete.
-                if content_text.strip():
-                    try:
-                        candidate = self.validator.validate_truncated(
-                            result.content, task_input
-                        )
-                    except Exception:
-                        candidate = None
-                    if candidate is not None and candidate.valid and candidate.issues:
-                        candidate.partial = True
-                        candidate.warnings = list(candidate.warnings) + [
-                            {
-                                "code": "OUTPUT_TRUNCATED_SALVAGED",
-                                "message": truncation_message,
-                                "truncation_cause": truncation_cause,
-                                "finish_reason": result.finish_reason,
-                                "remaining_work": "INCOMPLETE_REQUIRES_REPLAN",
-                            }
-                        ]
-                        salvaged_validation = candidate
-                        truncated_payload["salvaged_issue_count"] = len(
-                            candidate.issues
-                        )
+                # Truncated output is never a formal audit result, even when
+                # complete JSON objects happen to appear before the cut.  The
+                # run service invalidates this task and splits it into bounded
+                # child windows; the raw response stays diagnostic evidence.
                 atomic_write_json(
                     responses_dir / f"{task_id}.attempt{attempt}.error.json",
                     truncated_payload,
@@ -833,32 +811,36 @@ class TaskExecutor:
                 atomic_write_json(
                     responses_dir / f"{task_id}.error.json", truncated_payload
                 )
-                if salvaged_validation is None:
-                    raise ProviderOutputTruncatedError(
-                        truncation_message, details=details
-                    )
                 self._emit(
                     event_cb,
-                    "OUTPUT_TRUNCATED_SALVAGED",
-                    "truncated response kept validated issues",
+                    "OUTPUT_TRUNCATED",
+                    "truncated response rejected; task requires recovery split",
                     {
                         "task_id": task_id,
                         "attempt": attempt,
-                        "accepted_issues": len(salvaged_validation.issues),
                         "truncation_cause": truncation_cause,
+                        "finish_reason": result.finish_reason,
                     },
                 )
-            validation = (
-                salvaged_validation
-                if salvaged_validation is not None
-                else self.validator.validate_partial(result.content, task_input)
-            )
+                details.update(
+                    {
+                        "usage": usage.model_dump(),
+                        "retryable": False,
+                        "failure_stage": "output_truncated",
+                        "finish_reason": result.finish_reason,
+                    }
+                )
+                raise ProviderOutputTruncatedError(
+                    truncation_message, details=details
+                )
+            validation = self.validator.validate_partial(result.content, task_input)
             self._emit_validation_events(
                 event_cb, validation, task_id=task_id, attempt=attempt
             )
             repair_count = 0
             final_content = result.content
             final_model = result.model
+            final_finish_reason = result.finish_reason
             first_failure = [item.model_dump() for item in validation.errors]
             last_failure = list(first_failure)
             if not validation.valid and self.repair_attempts > 0:
@@ -1008,6 +990,7 @@ class TaskExecutor:
                         )
                     final_content = repaired.content
                     final_model = repaired.model
+                    final_finish_reason = repaired.finish_reason
                     validation = self.validator.validate_partial(final_content, task_input)
                     self._emit_validation_events(
                         event_cb, validation, task_id=task_id, attempt=attempt
@@ -1060,7 +1043,8 @@ class TaskExecutor:
                         if repair_count and stage == "schema_validation"
                         else "MODEL_RESPONSE_INVALID"
                     ),
-                    "retryable": False,
+                    "retryable": True,
+                    "finish_reason": final_finish_reason,
                     "usage": total_usage.model_dump(),
                 }
                 atomic_write_json(validation_path, payload)
@@ -1083,6 +1067,7 @@ class TaskExecutor:
                         "failure_stage": stage,
                         "failure_code": payload["failure_code"],
                         "repair_count": repair_count,
+                        "finish_reason": final_finish_reason,
                         "usage": total_usage.model_dump(),
                     },
                 )
@@ -1097,8 +1082,9 @@ class TaskExecutor:
                         "failure_stage": stage,
                         "failure_code": payload["failure_code"],
                         "repair_count": repair_count,
-                        "retryable": False,
+                        "retryable": True,
                         "usage": total_usage.model_dump(),
+                        "finish_reason": final_finish_reason,
                     },
                 )
             validated_path = validated_dir / f"{task_id}.json"
@@ -1152,6 +1138,7 @@ class TaskExecutor:
                 streaming_used=streaming_used,
                 first_token_ms=first_token_ms,
                 preview_path=preview_relative,
+                finish_reason=final_finish_reason,
             )
         finally:
             close = getattr(provider, "close", None)

@@ -180,7 +180,10 @@ class _TruncatedProvider(FakeProvider):
         return result
 
 
-def test_truncated_response_salvages_complete_valid_issues(tmp_path: Path) -> None:
+def test_truncated_response_is_never_salvaged_as_formal_result(tmp_path: Path) -> None:
+    import pytest
+    from translation_audit.providers.errors import ProviderOutputTruncatedError
+
     env = make_env(tmp_path)
     try:
         _, run_service, worker, provider = make_run_service(
@@ -196,13 +199,18 @@ def test_truncated_response_salvages_complete_valid_issues(tmp_path: Path) -> No
                 env.project_id, "CH001", provider["provider_id"]
             )
             task = run_service.list_tasks(env.project_id, run["run_id"])[0]
-            result = run_service.executor.execute(run, task)
-            assert result.partial is True
-            assert len(result.issues) == 1
-            assert any(
-                warning.get("code") == "OUTPUT_TRUNCATED_SALVAGED"
-                for warning in result.validation.get("warnings", [])
+            with pytest.raises(ProviderOutputTruncatedError):
+                run_service.executor.execute(run, task)
+            run_dir = env.config.project_runs_dir(env.project_id) / run["run_id"]
+            assert not (run_dir / "validated" / f"{task['task_id']}.json").exists()
+            error_payload = json.loads(
+                (run_dir / "responses" / f"{task['task_id']}.attempt1.error.json").read_text(
+                    encoding="utf-8"
+                )
             )
+            assert error_payload["failure_stage"] == "output_truncated"
+            assert error_payload["code"] == "OUTPUT_TRUNCATED"
+            assert not (run_dir / "responses" / f"{task['task_id']}.repair1.json").exists()
         finally:
             worker.stop()
     finally:

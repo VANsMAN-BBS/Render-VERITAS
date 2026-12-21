@@ -5,6 +5,7 @@ import { ProjectsPage } from "./pages/Projects";
 import { ProjectDetailPage } from "./pages/ProjectDetail";
 import { ProvidersPage } from "./pages/Providers";
 import { ReviewPage } from "./pages/Review";
+import { ProjectTasksPage } from "./pages/ProjectTasks";
 import { ReviewTasksPage } from "./pages/ReviewTasks";
 import { RunProgressPage } from "./pages/RunProgress";
 import { AiMonitorPage } from "./pages/AiMonitor";
@@ -29,12 +30,17 @@ export function App() {
         <Route path="/projects/:projectId/alignment-monitor" element={<AlignmentMonitorPage />} />
         <Route path="/projects/:projectId/alignment-monitor/:taskId" element={<AlignmentMonitorPage />} />
         <Route path="/projects/:projectId/recovery" element={<RecoveryReviewPage />} />
+        <Route path="/projects/:projectId/tasks" element={<ProjectTasksPage />} />
+        <Route path="/projects/:projectId/reports" element={<ReportsPage />} />
         <Route path="/review" element={<ReviewPage />} />
         <Route path="/tasks" element={<ReviewTasksPage />} />
         <Route path="/batches" element={<ReviewTasksPage />} />
         <Route path="/batches/:projectId/:batchId" element={<BatchProgressPage />} />
         <Route path="/runs/:projectId/:runId" element={<RunProgressPage />} />
+        <Route path="/projects/:projectId/ai-monitor" element={<AiMonitorPage />} />
         <Route path="/projects/:projectId/ai-monitor/:runId" element={<AiMonitorPage />} />
+        <Route path="/projects/:projectId/results" element={<ResultsPage />} />
+        <Route path="/projects/:projectId/results/:runId" element={<ResultsPage />} />
         <Route path="/results/:projectId/:runId" element={<ResultsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/logs" element={<LogsPage />} />

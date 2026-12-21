@@ -26,6 +26,9 @@ const STATUS_LABELS: Record<string, LabelPair> = {
   COMPLETED_WITH_ERRORS: ["已完成（含错误）", "Completed with errors"],
   PARTIALLY_COMPLETED: ["部分完成", "Partially completed"],
   SUCCEEDED: ["已完成", "Succeeded"],
+  RETRYING: ["等待重试", "Waiting to retry"],
+  INVALIDATED: ["已失效（已重新拆分）", "Invalidated (split)"],
+  SUPERSEDED: ["已被新任务替代", "Superseded"],
   FAILED: ["失败", "Failed"],
   CANCELLED: ["已取消", "Cancelled"],
   STALE: ["已过期", "Stale"],
@@ -114,7 +117,8 @@ const EVENT_LABELS: Record<string, LabelPair> = {
   REPAIR_COMPLETED: ["响应修复完成", "Response repair completed"],
   PERSISTENCE_STARTED: ["开始保存结果", "Persisting results"],
   PERSISTENCE_COMPLETED: ["结果保存完成", "Results persisted"],
-  OUTPUT_TRUNCATED_SALVAGED: ["输出截断，已尽量保留有效结果", "Truncated output salvaged"],
+  OUTPUT_TRUNCATED: ["输出被截断，任务已进入拆分流程", "Output truncated; task sent to split recovery"],
+  OUTPUT_TRUNCATED_SALVAGED: ["输出截断，历史版本曾尝试保留有效结果", "Truncated output (legacy salvage event)"],
 };
 
 const EVENT_DESCRIPTIONS: Record<string, LabelPair> = {
@@ -152,7 +156,8 @@ const EVENT_DESCRIPTIONS: Record<string, LabelPair> = {
   REPAIR_COMPLETED: ["响应修复流程结束。", "The response repair step finished."],
   PERSISTENCE_STARTED: ["正在写入已验证的结果。", "Writing the validated results."],
   PERSISTENCE_COMPLETED: ["结果已写入本地存储。", "Results were written to local storage."],
-  OUTPUT_TRUNCATED_SALVAGED: ["模型输出被截断，系统已保留可用的完整部分。", "The output was truncated; complete usable parts were kept."],
+  OUTPUT_TRUNCATED: ["模型输出达到 Token 上限被截断，未写入正式结果，任务进入拆分恢复流程。", "The model output reached the output limit and was truncated. It was not stored as a formal result; the task entered split recovery."],
+  OUTPUT_TRUNCATED_SALVAGED: ["历史版本曾保留截断响应中的完整对象；当前版本不再将截断输出作为正式结果。", "Historical runs may have salvaged complete objects from truncated output; truncated output is no longer stored as a formal result."],
 };
 
 function pairLabel(

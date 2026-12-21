@@ -21,14 +21,32 @@ export function issueParagraphIds(issue: Issue): { source: string[]; target: str
   return { source: [...source], target: [...target] };
 }
 
+/** Choose the deterministic source paragraph for a one-time issue jump. */
+export function issueSourceParagraphId(issue: Issue): string | null {
+  for (const item of issue.source_evidence || []) {
+    if (item.paragraph_id) return item.paragraph_id;
+  }
+  const context = issue.context_evidence?.source;
+  for (const paragraphId of context?.anchor_paragraph_ids || []) {
+    if (paragraphId) return paragraphId;
+  }
+  for (const paragraph of context?.paragraphs || []) {
+    if (paragraph.role === "anchor" && paragraph.paragraph_id) return paragraph.paragraph_id;
+  }
+  return null;
+}
+
 export function alignmentLink(projectId: string, runId: string, issue: Issue): string {
-  const { source, target } = issueParagraphIds(issue);
+  const targetSource = issueSourceParagraphId(issue);
   const params = new URLSearchParams();
   params.set("chapter", issue.chapter_id);
   if (runId) params.set("run", runId);
-  params.set("issue", issue.issue_id);
-  if (source.length) params.set("source", source.join(","));
-  if (target.length) params.set("target", target.join(","));
+  if (targetSource) {
+    // One-time locate instruction: the reader consumes and removes these params.
+    params.set("locate", "source");
+    params.set("paragraph", targetSource);
+    params.set("nonce", `${issue.issue_id}:${targetSource}`);
+  }
   return `/projects/${projectId}/alignment?${params.toString()}`;
 }
 

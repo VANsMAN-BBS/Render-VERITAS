@@ -38,8 +38,8 @@ describe("Stage 37 UI", () => {
     vi.restoreAllMocks();
   });
 
-  it("centralizes the beta.3 product version and displays it in Settings", async () => {
-    expect(PRODUCT_VERSION).toBe("0.1.0-beta.3");
+  it("centralizes the beta.4 product version and displays it in Settings", async () => {
+    expect(PRODUCT_VERSION).toBe("0.1.0-beta.4");
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/session") return json(session);
@@ -47,7 +47,7 @@ describe("Stage 37 UI", () => {
         return json({
           status: "ok",
           version: "0.2.0",
-          product_version: "0.1.0-beta.3",
+          product_version: "0.1.0-beta.4",
           data_dir_writable: true,
           app_db_ready: true,
           report_dataset_configured: true,
@@ -57,8 +57,8 @@ describe("Stage 37 UI", () => {
       return json({});
     }));
     renderWithProviders(<SettingsPage />, "/settings");
-    expect(await screen.findByText("0.1.0-beta.3")).toBeInTheDocument();
-    expect(screen.queryByText("0.1.0-beta.2")).not.toBeInTheDocument();
+    expect(await screen.findByText("0.1.0-beta.4")).toBeInTheDocument();
+    expect(screen.queryByText("0.1.0-beta.3")).not.toBeInTheDocument();
   });
 
   it("offers audit concurrency 1-8 with default 4 and submits the selected value", async () => {

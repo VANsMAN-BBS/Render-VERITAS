@@ -306,10 +306,16 @@ def test_truncation_schedules_bounded_child_tasks(tmp_path: Path) -> None:
     assert len(recovery["children"]) == 2
     assert recovery["coverage_ok"] is True
     parent = repo.tasks[task["task_id"]]
-    assert parent["status"] == TaskStatus.PARTIALLY_COMPLETED.value
+    assert parent["status"] == TaskStatus.INVALIDATED.value
+    assert parent["validation"]["invalidated"] is True
     assert parent["request"]["recovery"]["children"] == recovery["children"]
     assert parent["request"]["attempts"][0]["usage"]["reasoning_tokens"] == 14000
     child_ids = recovery["children"]
+    assert all(
+        repo.tasks[child_id]["max_attempts"] == 3
+        and repo.tasks[child_id]["request"]["parent_task_id"] == task["task_id"]
+        for child_id in child_ids
+    )
     covered = {
         pid
         for child_id in child_ids
@@ -642,20 +648,29 @@ def test_execute_run_splits_truncated_window_and_runs_children(tmp_path: Path) -
                 break
             time.sleep(0.02)
         final = runs.get_run(env.project_id, run["run_id"])
-        assert final["status"] == "COMPLETED_WITH_ERRORS"
+        assert final["status"] == "COMPLETED"
         tasks = runs.list_tasks(env.project_id, run["run_id"])
         assert len(tasks) == 3
+        assert final["task_count"] == 2
+        assert final["invalidated_tasks"] == 1
         parent = next(task for task in tasks if task["task_id"].endswith("W001"))
         children = [
             task
             for task in tasks
             if task["task_id"].startswith(parent["task_id"] + "_R1_")
         ]
-        assert parent["status"] == TaskStatus.PARTIALLY_COMPLETED.value
+        assert parent["status"] == TaskStatus.INVALIDATED.value
         assert len(children) == 2
         assert all(child["status"] == TaskStatus.SUCCEEDED.value for child in children)
+        assert all(child["parent_task_id"] == parent["task_id"] for child in children)
         assert parent["request"]["recovery"]["state"] == "RECOVERED"
         assert final["manifest"]["recovery"]["child_task_count"] == 2
+        assert final["manifest"]["final_task_counts"]["invalidated"] == 1
+        assert all(
+            attempt.get("retry_decision") == "SPLIT_FOR_RECOVERY"
+            and attempt.get("output_truncated") is True
+            for attempt in parent["request"]["attempts"][:1]
+        )
     finally:
         worker.stop()
         env.close()

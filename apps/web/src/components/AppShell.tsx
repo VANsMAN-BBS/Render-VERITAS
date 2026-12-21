@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { api } from "../api/client";
 import type { Health, Project, Provider, Run } from "../api/types";
@@ -8,6 +8,7 @@ import { statusLabel } from "../i18n/status";
 import { useAppStore } from "../store/appStore";
 import { PRODUCT_VERSION } from "../version";
 import { Badge, Loading } from "./ui";
+import { ProjectNav } from "./ProjectNav";
 
 const secondaryNav = [
   { to: "/reports", key: "nav.reports", icon: "◈" },
@@ -18,6 +19,7 @@ const secondaryNav = [
 export function AppShell({ children }: { children?: ReactNode }) {
   const { t, language, setLanguage } = useI18n();
   const navigate = useNavigate();
+  const location = useLocation();
   const navItems: {
     to: string;
     icon: string;
@@ -51,6 +53,17 @@ export function AppShell({ children }: { children?: ReactNode }) {
   });
   const online = health.data?.status === "ok";
   const runBelongsToProject = Boolean(lastRunId && lastRunProjectId === currentProjectId);
+  const projectMatch =
+    matchPath({ path: "/projects/:projectId", end: false }, location.pathname) ||
+    matchPath("/results/:projectId/:runId", location.pathname) ||
+    matchPath("/runs/:projectId/:runId", location.pathname) ||
+    matchPath("/batches/:projectId/:batchId", location.pathname);
+  const navProjectId = projectMatch?.params.projectId || "";
+  const navProject = projects.data?.find((item) => item.project_id === navProjectId);
+  const headerProject = navProject || currentProject;
+  const providerStatusText = providers.data?.length
+    ? t("workbench.providerReady")
+    : t("workbench.providerMissing");
 
   return (
     <div className="ta-app-shell">
@@ -84,11 +97,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </div>
       </aside>
       <div className="ta-workspace">
-        <header className="ta-topbar">
+        <header className="ta-topbar" data-language={language}>
           <div className="ta-topbar-context">
             <div>
               <small>{t("topbar.currentProject")}</small>
-              <strong>{currentProject?.name || t("topbar.noProject")}</strong>
+              <strong title={headerProject?.name || undefined}>
+                {headerProject?.name || t("topbar.noProject")}
+              </strong>
             </div>
             <div>
               <small>{t("topbar.currentRun")}</small>
@@ -101,9 +116,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
               </strong>
             </div>
           </div>
+          <div className="ta-topbar-middle" data-testid="topbar-middle">
+            {navProjectId ? <ProjectNav projectId={navProjectId} /> : null}
+          </div>
           <div className="ta-topbar-actions">
-            <Badge tone={providers.data?.length ? "success" : "warning"}>
-              {providers.data?.length ? t("workbench.providerReady") : t("workbench.providerMissing")}
+            <Badge
+              tone={providers.data?.length ? "success" : "warning"}
+              title={providerStatusText}
+            >
+              <span className="ta-topbar-provider-dot" aria-hidden="true" />
+              <span className="ta-topbar-provider-text">{providerStatusText}</span>
             </Badge>
       <button className="ta-language" onClick={() => setLanguage(language === "zh-CN" ? "en-US" : "zh-CN")}>
         {language === "zh-CN" ? t("common.english") : t("common.chinese")}

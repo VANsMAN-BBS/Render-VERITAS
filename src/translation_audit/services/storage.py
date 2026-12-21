@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
@@ -11,7 +13,14 @@ from typing import Any, Iterable
 
 from ..utils.paths import ensure_dir
 from .errors import StorageCorruptionError, StorageError
-from .migrations import APP_MIGRATIONS, PROJECT_MIGRATIONS, apply_migrations
+from .migrations import (
+    APP_MIGRATIONS,
+    PROJECT_MIGRATIONS,
+    apply_migrations,
+    migration_lock_for_path,
+)
+
+_SQLITE_BUSY_TIMEOUT_MS = 30_000
 
 
 def utc_now() -> str:
@@ -23,15 +32,34 @@ def _looks_corrupt(exc: sqlite3.Error) -> bool:
     return "not a database" in message or "malformed" in message or "corrupt" in message
 
 
-def _connect(path: Path) -> sqlite3.Connection:
+def _configure_connection(connection: sqlite3.Connection) -> None:
+    """Apply the PRAGMAs every per-thread connection relies on."""
+
+    connection.row_factory = sqlite3.Row
+    # Write transactions acquire SQLite's write lock up front; short-lived
+    # contention waits via busy_timeout instead of failing on lock upgrades.
+    connection.isolation_level = "IMMEDIATE"
+    connection.execute("PRAGMA foreign_keys=ON")
+    connection.execute(f"PRAGMA busy_timeout={_SQLITE_BUSY_TIMEOUT_MS}")
+    mode = connection.execute("PRAGMA journal_mode").fetchone()
+    if not mode or str(mode[0]).lower() != "wal":
+        connection.execute("PRAGMA journal_mode=WAL")
+
+
+def _connect(path: Path, *, verify_integrity: bool = True) -> sqlite3.Connection:
+    """Open a SQLite connection confined to the calling thread.
+
+    ``check_same_thread`` is intentionally left at the sqlite3 default
+    (``True``): each thread owns its own connection and no other thread may
+    use or close it. ``timeout`` and ``busy_timeout`` absorb short-lived
+    writer contention (SQLite still allows only one writer at a time).
+    """
+
     ensure_dir(path.parent)
     connection: sqlite3.Connection | None = None
     try:
-        connection = sqlite3.connect(str(path), timeout=30.0, check_same_thread=False)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys=ON")
-        connection.execute("PRAGMA busy_timeout=30000")
-        connection.execute("PRAGMA journal_mode=WAL")
+        connection = sqlite3.connect(str(path), timeout=30.0)
+        _configure_connection(connection)
     except sqlite3.Error as exc:
         if connection is not None:
             connection.close()
@@ -40,14 +68,15 @@ def _connect(path: Path) -> sqlite3.Connection:
                 f"database is not readable: {path.name}: {exc}"
             ) from exc
         raise StorageError(f"cannot open database {path.name}: {exc}") from exc
-    try:
-        result = connection.execute("PRAGMA quick_check").fetchall()
-    except sqlite3.Error as exc:
-        connection.close()
-        raise StorageCorruptionError(f"database integrity check failed: {exc}") from exc
-    if not result or any(str(row[0]).lower() != "ok" for row in result):
-        connection.close()
-        raise StorageCorruptionError(f"database integrity check failed: {path.name}")
+    if verify_integrity:
+        try:
+            result = connection.execute("PRAGMA quick_check").fetchall()
+        except sqlite3.Error as exc:
+            connection.close()
+            raise StorageCorruptionError(f"database integrity check failed: {exc}") from exc
+        if not result or any(str(row[0]).lower() != "ok" for row in result):
+            connection.close()
+            raise StorageCorruptionError(f"database integrity check failed: {path.name}")
     return connection
 
 
@@ -55,21 +84,188 @@ def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
-class AppDatabase:
-    """Application-level project registry and settings index."""
+class _ConnectionHandle:
+    """Owner-thread handle for one registered SQLite connection."""
+
+    def __init__(
+        self,
+        owner: "_ThreadLocalDatabase",
+        connection: sqlite3.Connection,
+    ) -> None:
+        self._owner_ref = weakref.ref(owner)
+        self.connection = connection
+        self.thread_id = threading.get_ident()
+        self.thread_name = threading.current_thread().name
+        self.closed = False
+        self.close_requested = False
+
+    def close_in_owner_thread(self) -> bool:
+        if self.closed:
+            return False
+        if threading.get_ident() != self.thread_id:
+            # Never close (or otherwise use) another thread's SQLite handle.
+            self.close_requested = True
+            return False
+        try:
+            self.connection.close()
+        finally:
+            self.closed = True
+            owner = self._owner_ref()
+            if owner is not None:
+                owner._handle_closed(self)
+        return True
+
+    def __del__(self) -> None:
+        # Thread-local storage releases its values on the owning thread when
+        # that thread exits; this is a safety net for short-lived worker
+        # threads that never called database.close() themselves.
+        try:
+            if self.closed or threading.get_ident() != self.thread_id:
+                return
+            self.close_in_owner_thread()
+        except Exception:
+            pass
+
+
+class _ThreadLocalDatabase:
+    """Base for SQLite stores that keep one connection per thread."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
+        # Kept for compatibility with existing write serialization code.
         self._lock = RLock()
-        self.connection = _connect(self.path)
+        self._lifecycle_lock = RLock()
+        self._local = threading.local()
+        self._connections: weakref.WeakSet[_ConnectionHandle] = weakref.WeakSet()
+        self._created_connections = 0
+        self._closed_connections = 0
+        self._closed = False
+
+    def _open_new_connection(self) -> sqlite3.Connection:
+        raise NotImplementedError
+
+    def _open_handle_locked(self) -> _ConnectionHandle:
+        connection = self._open_new_connection()
         try:
-            apply_migrations(self.connection, APP_MIGRATIONS, "app")
-        except RuntimeError as exc:
-            self.connection.close()
-            raise StorageError(str(exc)) from exc
+            handle = _ConnectionHandle(self, connection)
+            self._connections.add(handle)
+        except Exception:
+            connection.close()
+            raise
+        self._created_connections += 1
+        return handle
+
+    def _handle_closed(self, handle: _ConnectionHandle) -> None:
+        with self._lifecycle_lock:
+            self._connections.discard(handle)
+            self._closed_connections += 1
+
+    def _close_handle(self, handle: _ConnectionHandle) -> bool:
+        if handle.closed:
+            return False
+        if threading.get_ident() != handle.thread_id:
+            handle.close_requested = True
+            return False
+        return handle.close_in_owner_thread()
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        handle_to_close: _ConnectionHandle | None = None
+        with self._lifecycle_lock:
+            handle = getattr(self._local, "handle", None)
+            if self._closed:
+                if handle is not None:
+                    try:
+                        del self._local.handle
+                    except AttributeError:
+                        pass
+                    if not handle.closed:
+                        handle_to_close = handle
+            else:
+                if handle is not None and not handle.closed:
+                    return handle.connection
+                if handle is not None:
+                    try:
+                        del self._local.handle
+                    except AttributeError:
+                        pass
+                handle = self._open_handle_locked()
+                self._local.handle = handle
+                return handle.connection
+        if handle_to_close is not None:
+            self._close_handle(handle_to_close)
+        raise sqlite3.ProgrammingError("Cannot operate on a closed database.")
 
     def close(self) -> None:
-        self.connection.close()
+        """Close this thread's connection and mark other threads' handles.
+
+        Cross-thread ``Connection.close()`` is forbidden by sqlite3's thread
+        affinity check. Connections owned by other live threads are marked
+        close-requested; their owner closes them on its next access or when
+        the thread exits. This avoids racing an active query from another
+        thread. Repeated calls are safe.
+        """
+
+        local_handle: _ConnectionHandle | None = None
+        with self._lifecycle_lock:
+            self._closed = True
+            local_handle = getattr(self._local, "handle", None)
+            if local_handle is not None:
+                try:
+                    del self._local.handle
+                except AttributeError:
+                    pass
+            for handle in list(self._connections):
+                if handle is not local_handle and not handle.closed:
+                    handle.close_requested = True
+        if local_handle is not None:
+            self._close_handle(local_handle)
+
+    def _connection_stats(self) -> dict[str, int]:
+        """Diagnostic snapshot of the per-instance connection registry."""
+
+        with self._lifecycle_lock:
+            handles = list(self._connections)
+            open_count = sum(1 for item in handles if not item.closed)
+            pending = sum(
+                1 for item in handles if item.close_requested and not item.closed
+            )
+            return {
+                "created": self._created_connections,
+                "closed": self._closed_connections,
+                "open": open_count,
+                "close_requested": pending,
+                "registered": len(handles),
+                "closed_flag": int(self._closed),
+            }
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class AppDatabase(_ThreadLocalDatabase):
+    """Application-level project registry and settings index."""
+
+    def __init__(self, path: str | Path) -> None:
+        super().__init__(path)
+        self._bootstrapping = True
+        try:
+            with migration_lock_for_path(self.path):
+                apply_migrations(self.connection, APP_MIGRATIONS, "app")
+        except RuntimeError as exc:
+            self.close()
+            raise StorageError(str(exc)) from exc
+        except Exception:
+            self.close()
+            raise
+        finally:
+            self._bootstrapping = False
+
+    def _open_new_connection(self) -> sqlite3.Connection:
+        return _connect(self.path, verify_integrity=self._bootstrapping)
 
     def __enter__(self) -> "AppDatabase":
         return self
@@ -160,21 +356,26 @@ class AppDatabase:
         return int(self.connection.execute("SELECT COUNT(*) FROM projects").fetchone()[0])
 
 
-class ProjectDatabase:
+class ProjectDatabase(_ThreadLocalDatabase):
     """Per-project file, extraction, chapter, paragraph and run index."""
 
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self._lock = RLock()
-        self.connection = _connect(self.path)
+        super().__init__(path)
+        self._bootstrapping = True
         try:
-            apply_migrations(self.connection, PROJECT_MIGRATIONS, "project")
+            with migration_lock_for_path(self.path):
+                apply_migrations(self.connection, PROJECT_MIGRATIONS, "project")
         except RuntimeError as exc:
-            self.connection.close()
+            self.close()
             raise StorageError(str(exc)) from exc
+        except Exception:
+            self.close()
+            raise
+        finally:
+            self._bootstrapping = False
 
-    def close(self) -> None:
-        self.connection.close()
+    def _open_new_connection(self) -> sqlite3.Connection:
+        return _connect(self.path, verify_integrity=self._bootstrapping)
 
     def __enter__(self) -> "ProjectDatabase":
         return self

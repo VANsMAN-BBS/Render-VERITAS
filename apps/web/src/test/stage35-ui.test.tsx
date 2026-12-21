@@ -125,7 +125,7 @@ describe("Stage 35 UI", () => {
     expect(structureTypeLabel("FRONT_MATTER", "zh-CN")).toBe("前置内容");
     expect(riskFlagLabel("GEOPOLITICAL_ENTITY_SUBSTITUTION", "zh-CN")).toBe("地缘实体替换");
     expect(riskFlagLabel("ACTION_SUBJECT_CHANGED", "zh-CN")).toBe("动作主体变更");
-    expect(PRODUCT_VERSION).toBe("0.1.0-beta.3");
+    expect(PRODUCT_VERSION).toBe("0.1.0-beta.4");
     expect(statusLabel("RUNNING", "en-US")).toBe("Running");
   });
 
@@ -261,11 +261,13 @@ describe("Stage 35 UI", () => {
     expect(view.container.querySelector(".ta-result-overview-card")).toBeNull();
     expect(view.container.querySelector(".ta-issue-count.severity-3")).not.toBeNull();
     expect(view.container.querySelector(".ta-severity.severity-3")).not.toBeNull();
-    const link = screen.getByRole("link", { name: "对照查看" });
+    const link = screen.getByRole("link", { name: "在原文里查看" });
     expect(link).toHaveAttribute("href");
     expect(link.getAttribute("href")).toContain("/projects/PRJ_1/alignment?");
-    expect(link.getAttribute("href")).toContain("issue=ISS_1");
     expect(link.getAttribute("href")).toContain("chapter=CH001");
+    expect(link.getAttribute("href")).toContain("locate=source");
+    expect(link.getAttribute("href")).toContain("paragraph=S_CH001_P0001");
+    expect(link.getAttribute("href")).not.toContain("issue=ISS_1");
   });
 
   it("highlights linked issue paragraphs in the bilingual reader", async () => {
@@ -306,22 +308,28 @@ describe("Stage 35 UI", () => {
       </Routes>,
       "/projects/PRJ_1/alignment?chapter=CH001&run=RUN_1&issue=ISS_1&source=S_CH001_P0001&target=T_CH001_P0001",
     );
-    expect(await screen.findByText(/对照阅读/)).toBeInTheDocument();
-    expect(await screen.findByText(/已定位/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "查看问题" })).toHaveAttribute(
-      "href",
-      "/results/PRJ_1/RUN_1?issue=ISS_1",
-    );
+    expect(await screen.findByRole("heading", { name: "原译对照" })).toBeInTheDocument();
+    expect(screen.queryByText(/已定位/)).not.toBeInTheDocument();
+    expect(screen.queryByText("查看问题")).not.toBeInTheDocument();
+    expect(view.container.querySelector('[data-locate-flash="S_CH001_P0001"]')).not.toBeNull();
+    expect(view.container.querySelectorAll('[data-testid="reader-context-actions"]').length).toBe(0);
     expect(view.container.querySelectorAll(".ta-reader-paragraph.issue-linked").length).toBeGreaterThan(0);
     expect(view.container.querySelectorAll("mark.ta-issue-highlight").length).toBeGreaterThan(0);
     expect(view.container.querySelectorAll(".ta-reader-issue-chip").length).toBe(0);
     const readerParagraph = view.container.querySelector(".ta-reader-paragraph.issue-linked") as HTMLElement;
-    expect(readerParagraph.getAttribute("role")).toBe("button");
+    expect(readerParagraph.getAttribute("role")).toBeNull();
     expect(readerParagraph.className).not.toContain("ta-alignment-paragraph");
     expect(readerParagraph.textContent || "").not.toContain("S_CH001_P0001");
     expect(view.container.textContent || "").not.toContain("条问题");
     expect(view.container.textContent || "").not.toContain("点击行内操作");
-    fireEvent.keyDown(readerParagraph, { key: "Enter" });
+    expect(screen.queryByRole("button", { name: "上一页" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "下一页" })).not.toBeInTheDocument();
+    const issueHighlight = view.container.querySelector(
+      "mark.ta-issue-highlight-action",
+    ) as HTMLElement;
+    expect(issueHighlight.getAttribute("role")).toBe("button");
+    expect(issueHighlight.getAttribute("data-issue-id")).toBe("ISS_1");
+    fireEvent.keyDown(issueHighlight, { key: "Enter" });
     expect(await screen.findByTestId("location")).toHaveTextContent("/results/PRJ_1/RUN_1?issue=ISS_1");
   });
 
@@ -405,8 +413,12 @@ describe("Stage 35 UI", () => {
     fireEvent.change(chapterSelect, { target: { value: "CH002" } });
     expect((await screen.findAllByText("第二句译文。")).length).toBeGreaterThan(0);
     expect(screen.queryAllByText("First source sentence.").length).toBe(0);
-    expect(screen.getByText(/已加载 1 条关联质检/)).toBeInTheDocument();
     expect(view.container.querySelectorAll(".ta-reader-paragraph.issue-linked").length).toBeGreaterThan(0);
+    expect(
+      Array.from(view.container.querySelectorAll(".ta-reader-paragraph.issue-linked")).some((node) =>
+        (node.textContent || "").includes("第二句译文。"),
+      ),
+    ).toBe(true);
   });
 
   it("renders continuous prose and preserves available semantic node types", async () => {
@@ -503,12 +515,17 @@ describe("Stage 35 UI", () => {
       </Routes>,
       "/projects/PRJ_1/alignment",
     );
-    expect(await screen.findByText(/已加载 1 条关联质检/)).toBeInTheDocument();
-    expect(view.container.querySelectorAll(".ta-reader-paragraph.issue-linked").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: "原译对照" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(view.container.querySelectorAll(".ta-reader-paragraph.issue-linked").length).toBeGreaterThan(0),
+    );
     expect(view.container.textContent || "").not.toContain("— · — · — → —");
     expect(view.container.querySelectorAll(".ta-reader-issue-chip").length).toBe(0);
-    const linked = view.container.querySelector(".ta-reader-paragraph.issue-linked") as HTMLElement;
-    fireEvent.click(linked);
+    const highlight = view.container.querySelector(
+      "mark.ta-issue-highlight-action",
+    ) as HTMLElement;
+    expect(highlight.getAttribute("data-issue-id")).toBe("ISS_1");
+    fireEvent.click(highlight);
     expect(await screen.findByTestId("location")).toHaveTextContent("/results/PRJ_1/RUN_1?issue=ISS_1");
   });
 });

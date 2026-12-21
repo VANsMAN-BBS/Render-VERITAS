@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from ..prompts.registry import PromptRegistry
-from ..providers.errors import ProviderError, ProviderOutputTruncatedError
 from ..providers.models import ProviderUsage
 from ..providers.service import ProviderService
 from ..services.alignment_service import AlignmentService
@@ -37,6 +36,14 @@ from .errors import (
 from .issue_context import IssueContextResolver
 from .impact_assessment import summarize_impacts
 from .models import RunStatus, TaskStatus
+from .retry_policy import (
+    CANCELLED_ERROR,
+    OUTPUT_TRUNCATED,
+    classify_failure,
+    default_max_attempts,
+    effective_max_attempts,
+    retry_delay_seconds,
+)
 from .output_budget import load_recovery_settings
 from .report_builder import build_report_dataset, render_markdown, write_report
 from .response_validator import ResponseValidator
@@ -118,6 +125,7 @@ class RunService:
         concurrency: int = DEFAULT_CONCURRENCY,
     ) -> dict[str, Any]:
         effective_concurrency = validate_concurrency(concurrency)
+        max_attempts = default_max_attempts()
         project = self.projects.get_project(project_id)
         provider = self.providers.get(provider_id)
         prompt = self.prompts.get(prompt_id, prompt_version)
@@ -258,6 +266,7 @@ class RunService:
                 "prompt_version": prompt.version,
                 "max_task_tokens": max_task_tokens,
                 "concurrency": effective_concurrency,
+                "validation_max_attempts": max_attempts,
                 "engine": "STAGE21_BOUNDED_TASK_POOL",
                 "planner_engine": (built.get("planner") or {}).get(
                     "engine", "STRUCTURAL_GROUPS_V1"
@@ -278,7 +287,7 @@ class RunService:
                         "window_id": task["window_id"],
                         "status": TaskStatus.PENDING.value,
                         "attempt": 0,
-                        "max_attempts": 2,
+                        "max_attempts": max_attempts,
                         "source_paragraph_ids": task["review_scope"]["source_paragraph_ids"],
                         "target_paragraph_ids": task["review_scope"]["target_paragraph_ids"],
                         "alignment_refs": task["alignment_groups"],
@@ -336,7 +345,13 @@ class RunService:
         tasks = repo.list_tasks(run["run_id"])
         if not tasks:
             return run
-        counts = Counter(task["status"] for task in tasks)
+        invalidated = sum(
+            1 for task in tasks if task["status"] == TaskStatus.INVALIDATED.value
+        )
+        effective_tasks = [
+            task for task in tasks if task["status"] != TaskStatus.INVALIDATED.value
+        ]
+        counts = Counter(task["status"] for task in effective_tasks)
         succeeded = counts.get(TaskStatus.SUCCEEDED.value, 0)
         partial = counts.get(TaskStatus.PARTIALLY_COMPLETED.value, 0)
         failed = counts.get(TaskStatus.FAILED.value, 0)
@@ -353,7 +368,8 @@ class RunService:
         result = dict(run)
         result.update(
             {
-                "task_count": len(tasks),
+                "task_count": len(effective_tasks),
+                "invalidated_tasks": invalidated,
                 "succeeded_tasks": succeeded,
                 "partially_completed_tasks": partial,
                 "failed_tasks": failed,
@@ -365,7 +381,9 @@ class RunService:
         )
         manifest = dict(run.get("manifest") or {})
         manifest["live_task_counts"] = {
-            "total": len(tasks),
+            "total": len(effective_tasks),
+            "raw_total": len(tasks),
+            "invalidated": invalidated,
             "succeeded": succeeded,
             "partially_completed": partial,
             "failed": failed,
@@ -392,8 +410,16 @@ class RunService:
                 failure = request.get("failure") if isinstance(request, dict) else {}
                 task["failure_stage"] = (failure or {}).get("stage")
                 task["failure_code"] = (failure or {}).get("code")
+                task["failure_category"] = (failure or {}).get("category")
                 task["retryable"] = (failure or {}).get("retryable")
                 task["cancel_requested"] = task.get("status") == TaskStatus.CANCEL_REQUESTED.value
+                recovery = request.get("recovery") if isinstance(request, dict) else None
+                recovery = recovery if isinstance(recovery, dict) else {}
+                task["parent_task_id"] = recovery.get("parent_task_id") or (
+                    request.get("parent_task_id") if isinstance(request, dict) else None
+                )
+                task["recovery"] = recovery
+                task["invalidated"] = task.get("status") == TaskStatus.INVALIDATED.value
             return tasks
 
     def start(self, project_id: str, run_id: str) -> dict[str, Any]:
@@ -495,12 +521,14 @@ class RunService:
                 "run cancelled by user",
                 payload=cancellation,
             )
+            self._update_recovery_states(repo, run_id)
             (
                 succeeded,
                 partial_tasks,
                 failed,
                 validation_failures,
                 cancelled_tasks,
+                invalidated_tasks,
                 input_tokens,
                 output_tokens,
                 cost_estimate,
@@ -519,6 +547,7 @@ class RunService:
                 "failed": failed,
                 "validation_failures": validation_failures,
                 "cancelled": cancelled_tasks,
+                "invalidated": invalidated_tasks,
             }
             repo.update_run(
                 run_id,
@@ -618,10 +647,18 @@ class RunService:
             close()
         with self._repo(project_id) as repo:
             with repo.db.connection:
+                # Keep the attempt count of interrupted PENDING tasks so a
+                # crash cannot erase retries already consumed.  Explicitly
+                # failed/cancelled tasks still get a fresh manual resume.
+                repo.db.connection.execute(
+                    "UPDATE run_tasks SET status=?, error_message=NULL, updated_at=? "
+                    "WHERE run_id=? AND status='PENDING'",
+                    (TaskStatus.PENDING.value, utc_now(), run_id),
+                )
                 repo.db.connection.execute(
                     "UPDATE run_tasks SET status=?, attempt=0, error_message=NULL, "
                     "updated_at=? WHERE run_id=? AND status IN "
-                    "('PENDING','FAILED','RETRYING','CANCEL_REQUESTED','CANCELLED')",
+                    "('FAILED','RETRYING','CANCEL_REQUESTED','CANCELLED')",
                     (TaskStatus.PENDING.value, utc_now(), run_id),
                 )
             repo.update_run(
@@ -662,7 +699,7 @@ class RunService:
 
     def _task_summary(
         self, repo: RunRepository, run_id: str
-    ) -> tuple[int, int, int, int, int, int, int, float | None]:
+    ) -> tuple[int, int, int, int, int, int, int, int, float | None]:
         tasks = repo.list_tasks(run_id)
         counts = Counter(task["status"] for task in tasks)
         succeeded = counts.get(TaskStatus.SUCCEEDED.value, 0)
@@ -672,6 +709,7 @@ class RunService:
             counts.get(TaskStatus.CANCELLED.value, 0)
             + counts.get(TaskStatus.CANCEL_REQUESTED.value, 0)
         )
+        invalidated = counts.get(TaskStatus.INVALIDATED.value, 0)
         validation_failures = sum(
             1
             for task in tasks
@@ -694,6 +732,7 @@ class RunService:
             failed,
             validation_failures,
             cancelled,
+            invalidated,
             input_tokens,
             output_tokens,
             cost_estimate,
@@ -722,25 +761,69 @@ class RunService:
         usage: ProviderUsage,
         failure: dict[str, Any] | None = None,
         cancelled: bool = False,
-    ) -> None:
+        validation_result: str = "NOT_RUN",
+        provider_finish_reason: str | None = None,
+        provider_model: str | None = None,
+        provider_id: str | None = None,
+        retry_decision: str | None = None,
+        retry_reason: str | None = None,
+        output_truncated: bool = False,
+        error_category: str | None = None,
+        final_status: str | None = None,
+    ) -> dict[str, Any]:
         task = repo.get_task(task_id)
         if task is None:
-            return
+            return {}
         current_input = int(task.get("input_tokens") or 0)
         current_output = int(task.get("output_tokens") or 0)
         request_json = task.get("request") or {}
         if not isinstance(request_json, dict):
             request_json = {}
         attempts = list(request_json.get("attempts") or [])
-        attempts.append(
-            {
-                "attempt": attempt,
-                "usage": usage.model_dump(),
-                "cancelled": cancelled,
-                "failure": failure or {},
-                "recorded_at": utc_now(),
-            }
-        )
+        existing_ids = {
+            str(item.get("attempt_id"))
+            for item in attempts
+            if isinstance(item, dict) and item.get("attempt_id")
+        }
+        attempt_id = f"{task_id}:A{attempt}"
+        if attempt_id in existing_ids:
+            attempt_id = f"{attempt_id}:{len(attempts) + 1}"
+        parent_id = None
+        for container in (request_json, task, request_json.get("recovery")):
+            if isinstance(container, dict):
+                parent_id = (
+                    container.get("parent_task_id")
+                    or parent_id
+                )
+        if not parent_id:
+            recovery = request_json.get("recovery")
+            if isinstance(recovery, dict):
+                parent_id = recovery.get("parent_task_id")
+        recorded_at = utc_now()
+        failure_payload = failure or {}
+        attempt_record = {
+            "attempt_id": attempt_id,
+            "parent_task_id": parent_id,
+            "attempt_number": attempt,
+            "attempt": attempt,
+            "started_at": task.get("started_at"),
+            "finished_at": recorded_at,
+            "error_category": error_category
+            or (failure_payload.get("category") if failure_payload else None),
+            "validation_result": validation_result,
+            "provider_finish_reason": provider_finish_reason,
+            "retry_decision": retry_decision,
+            "retry_reason": retry_reason,
+            "output_truncated": bool(output_truncated),
+            "usage": usage.model_dump(),
+            "cancelled": cancelled,
+            "failure": failure_payload,
+            "model": provider_model or task.get("provider_model"),
+            "provider_id": provider_id,
+            "final_status": final_status or task.get("status"),
+            "recorded_at": recorded_at,
+        }
+        attempts.append(attempt_record)
         existing_usage = request_json.get("usage")
         existing_usage = existing_usage if isinstance(existing_usage, dict) else {}
         request_json["attempts"] = attempts
@@ -785,6 +868,7 @@ class RunService:
                 "request_json": request_json,
             },
         )
+        return attempt_record
 
     @staticmethod
     def _issue_signature(issue: dict[str, Any]) -> str:
@@ -914,6 +998,7 @@ class RunService:
             return None
 
         child_records = []
+        inherited_max_attempts = effective_max_attempts(current_task.get("max_attempts"))
         for child in children:
             child_request = {
                 "recovery": child.get("recovery") or {},
@@ -928,7 +1013,7 @@ class RunService:
                     "window_id": child["window_id"],
                     "status": TaskStatus.PENDING.value,
                     "attempt": 0,
-                    "max_attempts": 1,
+                    "max_attempts": inherited_max_attempts,
                     "source_paragraph_ids": child["review_scope"]["source_paragraph_ids"],
                     "target_paragraph_ids": child["review_scope"]["target_paragraph_ids"],
                     "alignment_refs": child.get("alignment_groups") or [],
@@ -952,6 +1037,8 @@ class RunService:
             atomic_write_json(child_dir / "input.json", child)
         recovery = {
             "depth": depth + 1,
+            "parent_status": TaskStatus.INVALIDATED.value,
+            "invalidation_reason": "OUTPUT_TRUNCATED",
             "children": [child["task_id"] for child in children],
             "coverage_ok": coverage_ok,
             "error_code": getattr(error, "code", "OUTPUT_TRUNCATED"),
@@ -964,14 +1051,17 @@ class RunService:
         repo.update_task(
             task["task_id"],
             {
-                "status": TaskStatus.PARTIALLY_COMPLETED.value,
+                "status": TaskStatus.INVALIDATED.value,
                 "finished_at": utc_now(),
                 "error_message": (
-                    f"output truncated; split into {len(children)} recovery tasks"
+                    "output truncated; original task invalidated and split into "
+                    f"{len(children)} recovery tasks"
                 ),
                 "validation_json": {
                     "valid": False,
-                    "partial": True,
+                    "partial": False,
+                    "invalidated": True,
+                    "invalidation_reason": "OUTPUT_TRUNCATED",
                     "recovery": recovery,
                     "issues": [],
                     "errors": [],
@@ -1070,106 +1160,62 @@ class RunService:
                             is_cancelled=lambda: self._is_cancelled(repo, run_id),
                             event_cb=task_event,
                         )
-                    except ResponseValidationError as exc:
-                        details = exc.details if isinstance(exc.details, dict) else {}
-                        usage = self._usage_from_exception(exc)
-                        failure = {
-                            "stage": details.get("failure_stage", "validation"),
-                            "code": details.get("failure_code", exc.code),
-                            "message": exc.message,
-                            "retryable": False,
-                        }
-                        self._persist_attempt_usage(
-                            repo,
-                            fresh["task_id"],
-                            attempt=attempt,
-                            usage=usage,
-                            failure=failure,
-                        )
-                        if self._is_cancelled(repo, run_id):
-                            repo.update_task(
-                                fresh["task_id"],
-                                {
-                                    "status": TaskStatus.CANCELLED.value,
-                                    "finished_at": utc_now(),
-                                    "validation_json": details,
-                                    "error_message": f"cancelled after late response: {exc.message}",
-                                },
-                            )
-                            repo.add_event(
-                                run_id,
-                                "TASK_CANCELLED_LATE_RESPONSE",
-                                "task cancelled after a late validation response",
-                                task_id=fresh["task_id"],
-                                payload={
-                                    "attempt": attempt,
-                                    "usage": usage.model_dump(),
-                                    "failure": failure,
-                                },
-                            )
-                            return
-                        repo.update_task(
-                            fresh["task_id"],
-                            {
-                                "status": TaskStatus.FAILED.value,
-                                "finished_at": utc_now(),
-                                "validation_json": details,
-                                "error_message": exc.message,
-                            },
-                        )
-                        repo.add_event(
-                            run_id,
-                            "TASK_VALIDATION_FAILED",
-                            exc.message,
-                            task_id=fresh["task_id"],
-                            payload={
-                                "errors": details.get("errors", []),
-                                "failure_stage": failure["stage"],
-                                "failure_code": failure["code"],
-                                "usage": usage.model_dump(),
-                            },
-                        )
-                        return
                     except Exception as exc:
                         details = getattr(exc, "details", None)
                         details = details if isinstance(details, dict) else {}
                         usage = self._usage_from_exception(exc)
-                        code = getattr(exc, "code", type(exc).__name__)
-                        stage_by_code = {
-                            "OUTPUT_TRUNCATED": "output_truncated",
-                            "MODEL_CONTENT_EMPTY": "content_empty",
-                            "PROVIDER_TIMEOUT": "provider_timeout",
-                            "PROVIDER_RATE_LIMITED": "provider_rate_limited",
-                            "PROVIDER_CONNECTION_FAILED": "provider_connection",
-                            "PROVIDER_AUTHENTICATION_FAILED": "provider_auth",
-                            "PROVIDER_RESPONSE_INVALID": "provider_response",
-                        }
+                        classification = classify_failure(exc)
+                        category = classification["category"]
+                        retryable = bool(classification["retryable"])
+                        output_truncated = bool(classification["output_truncated"])
+                        is_validation = isinstance(exc, ResponseValidationError)
                         failure = {
-                            "stage": details.get("failure_stage")
-                            or stage_by_code.get(code)
-                            or ("provider_error" if isinstance(exc, ProviderError) else "task_error"),
-                            "code": code,
+                            "stage": classification["failure_stage"],
+                            "code": classification["failure_code"],
+                            "category": category,
                             "message": str(exc)[:1000],
-                            "retryable": bool(getattr(exc, "retryable", False))
-                            if isinstance(exc, ProviderError)
-                            else False,
+                            "retryable": retryable,
+                            "finish_reason": classification.get("finish_reason"),
                         }
-                        self._persist_attempt_usage(
-                            repo,
-                            fresh["task_id"],
-                            attempt=attempt,
-                            usage=usage,
-                            failure=failure,
+                        finish_reason = classification.get("finish_reason")
+                        provider_model = (
+                            classification.get("model")
+                            or (fresh.get("request") or {}).get("model")
+                            or run_snapshot.get("model")
                         )
+                        provider_id = run_snapshot.get("provider_id")
+                        max_attempts = effective_max_attempts(
+                            fresh.get("max_attempts")
+                        )
+                        validation_result = "FAILED" if is_validation else "NOT_RUN"
                         if self._is_cancelled(repo, run_id):
-                            repo.update_task(
+                            self._persist_attempt_usage(
+                                repo,
                                 fresh["task_id"],
-                                {
-                                    "status": TaskStatus.CANCELLED.value,
-                                    "finished_at": utc_now(),
-                                    "error_message": f"cancelled after late response: {str(exc)[:900]}",
-                                },
+                                attempt=attempt,
+                                usage=usage,
+                                failure={**failure, "retryable": False},
+                                cancelled=True,
+                                validation_result=validation_result,
+                                provider_finish_reason=finish_reason,
+                                provider_model=provider_model,
+                                provider_id=provider_id,
+                                retry_decision="CANCELLED",
+                                retry_reason="USER_CANCELLED",
+                                output_truncated=output_truncated,
+                                error_category=CANCELLED_ERROR
+                                if category == CANCELLED_ERROR
+                                else category,
+                                final_status=TaskStatus.CANCELLED.value,
                             )
+                            cancelled_fields: dict[str, Any] = {
+                                "status": TaskStatus.CANCELLED.value,
+                                "finished_at": utc_now(),
+                                "error_message": f"cancelled after late response: {str(exc)[:900]}",
+                            }
+                            if is_validation:
+                                cancelled_fields["validation_json"] = details
+                            repo.update_task(fresh["task_id"], cancelled_fields)
                             repo.add_event(
                                 run_id,
                                 "TASK_CANCELLED_LATE_RESPONSE",
@@ -1182,36 +1228,92 @@ class RunService:
                                 },
                             )
                             return
-                        if code == "OUTPUT_TRUNCATED" or isinstance(
-                            exc, ProviderOutputTruncatedError
-                        ):
+                        if output_truncated or category == OUTPUT_TRUNCATED:
                             recovery = self._schedule_recovery(
                                 repo, project_id, run_id, fresh, exc
                             )
                             if recovery is not None:
+                                self._persist_attempt_usage(
+                                    repo,
+                                    fresh["task_id"],
+                                    attempt=attempt,
+                                    usage=usage,
+                                    failure={**failure, "retryable": False},
+                                    validation_result=validation_result,
+                                    provider_finish_reason=finish_reason,
+                                    provider_model=provider_model,
+                                    provider_id=provider_id,
+                                    retry_decision="SPLIT_FOR_RECOVERY",
+                                    retry_reason=OUTPUT_TRUNCATED,
+                                    output_truncated=True,
+                                    error_category=OUTPUT_TRUNCATED,
+                                    final_status=TaskStatus.INVALIDATED.value,
+                                )
                                 return
-                        if (
-                            isinstance(exc, ProviderError)
-                            and failure["retryable"]
-                            and attempt < int(fresh.get("max_attempts") or 2)
-                        ):
+                            self._persist_attempt_usage(
+                                repo,
+                                fresh["task_id"],
+                                attempt=attempt,
+                                usage=usage,
+                                failure={**failure, "retryable": False},
+                                validation_result=validation_result,
+                                provider_finish_reason=finish_reason,
+                                provider_model=provider_model,
+                                provider_id=provider_id,
+                                retry_decision="FAILED_FINAL",
+                                retry_reason="RECOVERY_UNAVAILABLE",
+                                output_truncated=True,
+                                error_category=OUTPUT_TRUNCATED,
+                                final_status=TaskStatus.FAILED.value,
+                            )
                             repo.update_task(
                                 fresh["task_id"],
                                 {
-                                    "status": TaskStatus.RETRYING.value,
+                                    "status": TaskStatus.FAILED.value,
+                                    "finished_at": utc_now(),
                                     "error_message": str(exc)[:1000],
-                                    "finished_at": None,
                                 },
                             )
-                            retry_after = details.get("retry_after_seconds")
-                            try:
-                                delay = (
-                                    min(max(float(retry_after), 0.0), 30.0)
-                                    if retry_after is not None
-                                    else min(2 ** attempt, 10)
-                                )
-                            except (TypeError, ValueError):
-                                delay = min(2 ** attempt, 10)
+                            repo.add_event(
+                                run_id,
+                                "TASK_FAILED",
+                                str(exc),
+                                task_id=fresh["task_id"],
+                                payload={
+                                    "failure": failure,
+                                    "usage": usage.model_dump(),
+                                    "retry_decision": "FAILED_FINAL",
+                                },
+                            )
+                            return
+                        if retryable and attempt < max_attempts:
+                            delay = retry_delay_seconds(
+                                attempt, category=category, details=details
+                            )
+                            self._persist_attempt_usage(
+                                repo,
+                                fresh["task_id"],
+                                attempt=attempt,
+                                usage=usage,
+                                failure=failure,
+                                validation_result=validation_result,
+                                provider_finish_reason=finish_reason,
+                                provider_model=provider_model,
+                                provider_id=provider_id,
+                                retry_decision="RETRY_SCHEDULED",
+                                retry_reason=category,
+                                output_truncated=output_truncated,
+                                error_category=category,
+                                final_status=TaskStatus.RETRYING.value,
+                            )
+                            retry_fields: dict[str, Any] = {
+                                "status": TaskStatus.RETRYING.value,
+                                "error_message": str(exc)[:1000],
+                                "finished_at": None,
+                            }
+                            if is_validation:
+                                retry_fields["validation_json"] = details
+                            repo.update_task(fresh["task_id"], retry_fields)
                             repo.add_event(
                                 run_id,
                                 "TASK_RETRYING",
@@ -1219,27 +1321,74 @@ class RunService:
                                 task_id=fresh["task_id"],
                                 payload={
                                     "attempt": attempt,
+                                    "next_attempt": attempt + 1,
+                                    "max_attempts": max_attempts,
+                                    "category": category,
                                     "failure": failure,
+                                    "validation_result": validation_result,
+                                    "retry_decision": "RETRY_SCHEDULED",
+                                    "retry_reason": category,
                                     "usage": usage.model_dump(),
                                     "retry_delay_seconds": delay,
                                 },
                             )
                             time.sleep(delay)
                             continue
-                        repo.update_task(
-                            fresh["task_id"],
-                            {
-                                "status": TaskStatus.FAILED.value,
-                                "finished_at": utc_now(),
-                                "error_message": str(exc)[:1000],
-                            },
+                        exhausted = retryable and attempt >= max_attempts
+                        retry_decision = (
+                            "RETRY_EXHAUSTED" if exhausted else "FAILED_FINAL"
                         )
+                        self._persist_attempt_usage(
+                            repo,
+                            fresh["task_id"],
+                            attempt=attempt,
+                            usage=usage,
+                            failure=failure,
+                            validation_result=validation_result,
+                            provider_finish_reason=finish_reason,
+                            provider_model=provider_model,
+                            provider_id=provider_id,
+                            retry_decision=retry_decision,
+                            retry_reason=category,
+                            output_truncated=output_truncated,
+                            error_category=category,
+                            final_status=TaskStatus.FAILED.value,
+                        )
+                        failed_fields: dict[str, Any] = {
+                            "status": TaskStatus.FAILED.value,
+                            "finished_at": utc_now(),
+                            "error_message": str(exc)[:1000],
+                        }
+                        if is_validation:
+                            failed_fields["validation_json"] = details
+                        repo.update_task(fresh["task_id"], failed_fields)
+                        event_type = (
+                            "TASK_VALIDATION_FAILED" if is_validation else "TASK_FAILED"
+                        )
+                        event_payload: dict[str, Any] = {
+                            "attempt": attempt,
+                            "max_attempts": max_attempts,
+                            "failure": failure,
+                            "category": category,
+                            "validation_result": validation_result,
+                            "retry_decision": retry_decision,
+                            "retry_reason": category,
+                            "usage": usage.model_dump(),
+                        }
+                        if is_validation:
+                            event_payload.update(
+                                {
+                                    "errors": details.get("errors", []),
+                                    "failure_stage": failure["stage"],
+                                    "failure_code": failure["code"],
+                                }
+                            )
                         repo.add_event(
                             run_id,
-                            "TASK_FAILED",
+                            event_type,
                             str(exc),
                             task_id=fresh["task_id"],
-                            payload={"failure": failure, "usage": usage.model_dump()},
+                            payload=event_payload,
                         )
                         return
                     else:
@@ -1250,6 +1399,13 @@ class RunService:
                                 attempt=attempt,
                                 usage=result.usage,
                                 cancelled=True,
+                                validation_result="PASSED",
+                                provider_finish_reason=getattr(result, "finish_reason", None),
+                                provider_model=result.model,
+                                provider_id=run_snapshot.get("provider_id"),
+                                retry_decision="CANCELLED",
+                                retry_reason="USER_CANCELLED_AFTER_RESPONSE",
+                                final_status=TaskStatus.CANCELLED.value,
                             )
                             repo.update_task(
                                 fresh["task_id"],
@@ -1274,18 +1430,35 @@ class RunService:
                                 },
                             )
                             return
+                        final_status = (
+                            TaskStatus.PARTIALLY_COMPLETED.value
+                            if result.partial
+                            else TaskStatus.SUCCEEDED.value
+                        )
                         self._persist_attempt_usage(
                             repo,
                             fresh["task_id"],
                             attempt=attempt,
                             usage=result.usage,
+                            validation_result="PASSED",
+                            provider_finish_reason=getattr(result, "finish_reason", None),
+                            provider_model=result.model,
+                            provider_id=run_snapshot.get("provider_id"),
+                            retry_decision=(
+                                "COMPLETED_PARTIAL"
+                                if result.partial
+                                else "SUCCEEDED"
+                            ),
+                            retry_reason=None,
+                            final_status=final_status,
                         )
                         added = self._persist_issues_deduped(
                             repo,
                             run_id,
                             result.issues,
                             dedupe=bool(
-                                (fresh.get("request") or {}).get("recovery")
+                                attempt > 1
+                                or (fresh.get("request") or {}).get("recovery")
                                 or (fresh.get("input") or {}).get("recovery")
                             ),
                         )
@@ -1304,11 +1477,6 @@ class RunService:
                                     "preview_path": result.preview_path,
                                 },
                             }
-                        )
-                        final_status = (
-                            TaskStatus.PARTIALLY_COMPLETED.value
-                            if result.partial
-                            else TaskStatus.SUCCEEDED.value
                         )
                         repo.update_task(
                             fresh["task_id"],
@@ -1363,12 +1531,36 @@ class RunService:
                 1 for item in children if item["status"] == TaskStatus.PARTIALLY_COMPLETED.value
             )
             failed = sum(1 for item in children if item["status"] == TaskStatus.FAILED.value)
+            active = sum(
+                1
+                for item in children
+                if item["status"]
+                in {
+                    TaskStatus.PENDING.value,
+                    TaskStatus.QUEUED.value,
+                    TaskStatus.RETRYING.value,
+                    TaskStatus.RUNNING.value,
+                    TaskStatus.CANCEL_REQUESTED.value,
+                }
+            )
+            cancelled = sum(
+                1 for item in children if item["status"] == TaskStatus.CANCELLED.value
+            )
             if succeeded == len(children):
                 state = "RECOVERED"
                 remaining = "NONE"
+            elif active > 0 and failed == 0 and partial == 0:
+                state = "IN_PROGRESS"
+                remaining = "CHILD_TASKS_PENDING"
             elif succeeded + partial > 0:
                 state = "PARTIAL"
                 remaining = "SOME_CHILD_WINDOWS_INCOMPLETE"
+            elif active > 0:
+                state = "IN_PROGRESS"
+                remaining = "CHILD_TASKS_PENDING"
+            elif failed == 0 and cancelled == len(children):
+                state = "CANCELLED"
+                remaining = "CHILD_TASKS_CANCELLED"
             else:
                 state = "FAILED"
                 remaining = "ALL_CHILD_WINDOWS_FAILED"
@@ -1379,9 +1571,12 @@ class RunService:
                 {
                     "state": state,
                     "remaining_work": remaining,
+                    "child_total": len(children),
                     "child_succeeded": succeeded,
                     "child_partial": partial,
                     "child_failed": failed,
+                    "child_active": active,
+                    "child_cancelled": cancelled,
                 }
             )
             request["recovery"] = recovery
@@ -1407,6 +1602,7 @@ class RunService:
                     failed,
                     validation_failures,
                     cancelled,
+                    invalidated_tasks,
                     input_tokens,
                     output_tokens,
                     cost_estimate,
@@ -1435,6 +1631,7 @@ class RunService:
                     "failed": failed,
                     "validation_failures": validation_failures,
                     "cancelled": cancelled,
+                    "invalidated": invalidated_tasks,
                 }
                 all_tasks = repo.list_tasks(run_id)
                 recovery_tasks = [
@@ -1514,10 +1711,12 @@ class RunService:
                         },
                     )
                     return
+                effective_task_count = len(all_tasks) - invalidated_tasks
                 if (
                     failed == 0
                     and partial_tasks == 0
-                    and succeeded == len(all_tasks)
+                    and effective_task_count > 0
+                    and succeeded == effective_task_count
                 ):
                     status = RunStatus.COMPLETED.value
                 elif succeeded == 0 and partial_tasks == 0:
@@ -1807,6 +2006,7 @@ class RunService:
         succeeded = counts.get(TaskStatus.SUCCEEDED.value, 0)
         partially_completed = counts.get(TaskStatus.PARTIALLY_COMPLETED.value, 0)
         failed = counts.get(TaskStatus.FAILED.value, 0)
+        invalidated = counts.get(TaskStatus.INVALIDATED.value, 0)
         cancelled = counts.get(TaskStatus.CANCELLED.value, 0) + counts.get(
             TaskStatus.CANCEL_REQUESTED.value, 0
         )
@@ -1848,6 +2048,20 @@ class RunService:
                 attempt_views.append(
                     {
                         "attempt": attempt_number,
+                        "attempt_number": attempt_number,
+                        "attempt_id": item.get("attempt_id"),
+                        "parent_task_id": item.get("parent_task_id"),
+                        "started_at": item.get("started_at"),
+                        "finished_at": item.get("finished_at"),
+                        "error_category": item.get("error_category"),
+                        "validation_result": item.get("validation_result"),
+                        "provider_finish_reason": item.get("provider_finish_reason"),
+                        "retry_decision": item.get("retry_decision"),
+                        "retry_reason": item.get("retry_reason"),
+                        "output_truncated": bool(item.get("output_truncated")),
+                        "provider_model": item.get("model"),
+                        "provider_id": item.get("provider_id"),
+                        "final_status": item.get("final_status"),
                         "usage": item.get("usage") or {},
                         "cancelled": bool(item.get("cancelled")),
                         "failure": item.get("failure") or {},
@@ -1862,6 +2076,7 @@ class RunService:
                 attempt_views.append(
                     {
                         "attempt": attempt_number,
+                        "attempt_number": attempt_number,
                         "usage": {},
                         "cancelled": False,
                         "failure": {},
@@ -1875,12 +2090,17 @@ class RunService:
             validation = validation if isinstance(validation, dict) else {}
             task_input = task.get("input") or {}
             task_input = task_input if isinstance(task_input, dict) else {}
+            recovery = request.get("recovery") if isinstance(request.get("recovery"), dict) else {}
             task_views.append(
                 {
                     "task_id": task["task_id"],
                     "chapter_id": task["chapter_id"],
                     "window_id": task["window_id"],
                     "status": task["status"],
+                    "invalidated": task["status"] == TaskStatus.INVALIDATED.value,
+                    "parent_task_id": recovery.get("parent_task_id")
+                    or request.get("parent_task_id"),
+                    "recovery": recovery,
                     "attempt": int(task.get("attempt") or 0),
                     "max_attempts": int(task.get("max_attempts") or 2),
                     "worker": request.get("worker"),
@@ -1959,7 +2179,9 @@ class RunService:
                 "cancellation": manifest.get("cancellation"),
             },
             "summary": {
-                "total_tasks": len(tasks),
+                "total_tasks": len(tasks) - invalidated,
+                "raw_total_tasks": len(tasks),
+                "invalidated_tasks": invalidated,
                 "queued_tasks": queued,
                 "active_tasks": active,
                 "succeeded_tasks": succeeded,
